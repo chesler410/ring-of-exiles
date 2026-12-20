@@ -146,6 +146,7 @@ class Worn(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = server.Path(folder.name) / "me.xml"
         self.path.write_text("<Save/>", encoding="utf-8")
+        os.utime(self.path, (1e9, 1e9))  # well before any item, because clocks can tick slowly
         self.apply = mock.Mock(side_effect=lambda text, entries: (text + "".join(x["slot"] for x in entries), {}))
         for target, name, value in ((server, "CACHE", self.path.parent), (server.worn, "apply", self.apply),
                                     (server, "character_files", lambda: [(self.path, "here")])):

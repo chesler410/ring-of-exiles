@@ -1,6 +1,7 @@
 # Mac and Linux
 
-Researched 2026-12-19 against Path of Building 2 (PoB) v0.26.0. **No Mac or Linux machine was used.** Windows is the only tested system.
+Researched 2026-12-19 against Path of Building 2 (PoB) v0.26.0. **Nobody has used it on a Mac or Linux PC yet.** Windows is the only
+system it was really used on. The tests pass on GitHub's Mac and Linux machines (2026-12-19), with made-up data and without Path of Building.
 
 ## Short answer
 
