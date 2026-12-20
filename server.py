@@ -5,6 +5,7 @@ and prices. It never signs in anywhere, and it only writes to its own cache fold
 """
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -652,7 +653,8 @@ def claim_port():
 
     Returns the server (None if the port is taken) and whether the old copy's page is still open in a browser.
     """
-    ThreadingHTTPServer.allow_reuse_address = False  # on Windows, reuse lets two copies share the port
+    # On Windows, reuse lets two copies share the port. Elsewhere, a restart has to wait a minute without it.
+    ThreadingHTTPServer.allow_reuse_address, ThreadingHTTPServer.allow_reuse_port = os.name != "nt", False
     answer = None
     for _ in range(50):
         try:
