@@ -73,6 +73,11 @@ It writes into the game's folder only when you make a filter: one file called `R
 
 The Credits tab says what each one does here and how to support them. Licences are in [docs/LICENCES.md](docs/LICENCES.md).
 
+## Licence
+
+[MIT](LICENSE) for this project's own code and sounds. Path of Exile 2's names and data belong to Grinding Gear Games and are not covered. The two
+Path of Building files in `pob` keep [their own MIT notice](pob/LICENSE.md).
+
 ## For developers
 
 Python standard library only, one page, no build step. `python -m unittest` runs the tests, and they need no game files.

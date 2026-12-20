@@ -11,7 +11,7 @@ Credits shown to users live in `credits.json`.
    the app name and a contact. Suggested: `ring-of-exiles/<version> (contact: <public repo URL>)`. **Owner** picks the contact. A repo link avoids an email.
 4. **Stop using `data/index-state`** for league names. It is not a documented poe.ninja endpoint. `/poe2/api/economy/leagues` is, and it returned
    the same six league names when checked.
-5. **Add a project licence. Owner.** MIT would fit with everything bundled here. Say in it that game data and names are not covered.
+5. **Project licence: done.** MIT, in `LICENSE`. The README says that game data and names are not covered.
 6. **Do not commit `cache/`.** It holds GGG game data and other people's builds. `.gitignore` covers it already.
 7. **Keep NeverSink's name and links** in the filters we write (see below).
 8. **Owner: read GGG's Terms section 7** for yourself, with the "unclear" list below.
