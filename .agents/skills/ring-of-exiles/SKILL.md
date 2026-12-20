@@ -78,6 +78,8 @@ Finish with one thing to do next, not a list of everything. Do not repeat the in
 - A character is as fresh as its last save in Path of Building 2. For new gear use `wear`. New levels, passives or
   gems need a new import and save.
 - `--plan` and `--character` take part of a name when there is more than one.
+- The filter is a file on this PC only. For another PC, such as a Steam Deck, the page's Loot filter tab has a button that copies it, and the
+  player pastes it into https://www.pathofexile.com/my-account/item-filters themselves.
 - `--base` picks the filter to start from. Ask if it is unclear which one they use.
 - `check` can list `warnings`. Say those before any score.
 

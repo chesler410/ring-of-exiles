@@ -473,6 +473,13 @@ def make_filter(body):
     return {"name": OUT_FILTER.stem, **summary}
 
 
+def filter_text(body):
+    """The filter made last, for pasting into the player's own account page. Nothing is uploaded from here."""
+    if not OUT_FILTER.exists():
+        raise core.BuildError("Make the filter first.")
+    return {"text": OUT_FILTER.read_text(encoding="utf-8")}
+
+
 def page_closed(body):
     global PAGE_SEEN
     PAGE_SEEN = 0
@@ -563,7 +570,7 @@ GET = {"/api/state": state, "/api/prices": prices, "/api/setup": setup, "/api/cr
 FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javascript"),
          "/more.js": ("more.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
-POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter,
+POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
         "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
         "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas}

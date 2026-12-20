@@ -134,6 +134,14 @@
     <p class="dim small">A filter cannot read an unidentified item, so identify it, then use the Check item tab. Prices move and so does your gear, so make it again every day or two.</p>
     <div class="row"><label class="grow">Start from<select id="filter"></select></label><button id="make" class="main">Make filter</button></div><div id="filterTidy" class="tidy"></div>
     <div id="filterDone" role="status" style="margin-top:12px"></div>
+    <h2 style="margin-top:20px">Play on more than one PC?</h2>
+    <p>This filter is a file on this PC only. To have it everywhere you sign in, put it on your Path of Exile account:</p>
+    <ol>
+      <li><button id="copyFilter">Copy the filter</button> <span id="copyDone" role="status"></span></li>
+      <li>Open <a href="https://www.pathofexile.com/my-account/item-filters" target="_blank" rel="noopener noreferrer">your item filters</a>, choose Path of Exile 2 and create a filter, or edit the one you made before. Paste, then save.</li>
+      <li>On the other PC, pick it under Item Filter in the game's options. Restart the game if it is not listed.</li>
+    </ol>
+    <p class="dim small">Do this again each time you make the filter. The game's own sounds play on a PC without the sound files.</p>
     <h2 style="margin-top:20px">What it does</h2>
     <div class="row">
       <label>Sound from, in exalted<input id="soundFrom" type="number" min="1"></label>
@@ -365,6 +373,10 @@ $("make").onclick = async () => {
     const r = await api("/api/filter", {plan:$("plan").value, character:$("character").value, filter:$("filter").value, goals});
     $("filterDone").replaceChildren(...filterSummary(r));
   } catch (e) { $("filterDone").textContent = e.message; }
+};
+$("copyFilter").onclick = async () => {
+  try { await navigator.clipboard.writeText((await api("/api/filter-text", {})).text); $("copyDone").textContent = "Copied."; }
+  catch (e) { $("copyDone").textContent = e.message; }
 };
 $("file").onchange = async () => { const f = $("file").files[0]; if (f) { $("text").value = await f.text(); if (!$("name").value) $("name").value = f.name.replace(/\.\w+$/, ""); } };
 $("import").onclick = async () => {

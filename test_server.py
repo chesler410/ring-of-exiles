@@ -130,7 +130,14 @@ class Quests(unittest.TestCase):
             self.assertEqual(calculate.call_count, 1)
 
 
-class Setup(unittest.TestCase):
+class SetupAnswers(unittest.TestCase):
+    def test_the_made_filter_can_be_copied(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(server, "OUT_FILTER", server.Path(folder) / "x.filter"):
+            with self.assertRaises(core.BuildError):
+                server.filter_text({})
+            server.OUT_FILTER.write_text("Show\r\n", encoding="utf-8", newline="")
+            self.assertEqual(server.filter_text({})["text"], "Show\n")
+
     def test_a_league_that_does_not_exist_is_refused(self):
         with mock.patch.object(server, "leagues", return_value=["Soft", "Standard"]), mock.patch.object(server.places, "save") as save:
             with self.assertRaises(core.BuildError):
