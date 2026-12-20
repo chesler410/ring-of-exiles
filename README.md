@@ -1,0 +1,79 @@
+# Ring of Exiles
+
+Compares your Path of Exile 2 character with the build you follow, and tells you what to fix first. It runs on your own PC,
+for any class and any build.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## What it does
+
+- **Finds out what you are building.** Class, main skill, how it deals damage, how it stays alive. It asks when it is not sure.
+- **Ranks what to fix first** across gems, passives, gear, resistances, mana and Spirit.
+- **Is this item better?** Copy an item in game, paste it, and Path of Building 2 does the sums. Put it on, press one button, and everything counts it.
+- **Gems:** what to level, and what each support really adds.
+- **Trees:** your next passive points in order, and the shortest way to the atlas points you want.
+- **Shop:** trade site searches for your weakest slots, in the currency you choose.
+- **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
+
+## Start
+
+You need:
+- Windows. It is the only system this was tested on. See [Mac and Linux](docs/PLATFORMS.md).
+- [Python](https://www.python.org/downloads/). It was tested on 3.14. There is nothing else to install for Python.
+- [Path of Building 2](https://pathofbuilding.community/), for your character, item checks and gem tests.
+
+Then:
+1. Download this folder and open **Ring of Exiles.cmd**. On Mac and Linux, run `sh ring-of-exiles.sh`. The page opens at
+   http://127.0.0.1:8777.
+2. It asks where your game files are. Windows, Linux and Mac keep them in different places, so check its guesses.
+3. In Path of Building 2, import your character and save it.
+4. Follow a build on Mobalytics, Maxroll or PoE Vault with your game account linked, and the game brings it to your PC. Or paste a
+   pobb.in link in the **Add build** tab.
+
+You can change the folders later in the **Setup** tab. Close the terminal window to stop the tool.
+
+## Connect your preferred AI agent, if you want
+
+Everything above works without one. An agent adds the conversation: it asks what you are after, explains the advice, and works through
+upgrades with you.
+
+Open your agent in this folder and type `/ring-of-exiles`, or say:
+
+> Use the ring-of-exiles skill in this folder to help with my Path of Exile 2 build. Start by finding out what I am building.
+
+It is written for agents that run on your PC and read Agent Skills, such as Claude Code, Codex, Gemini CLI, Copilot and Cursor. A chat page
+in a browser cannot see your files. [Which agents, and how](docs/AGENTS-SUPPORT.md).
+
+The company behind your agent sees what the agent reads, which can include your character and build.
+
+## Good to know
+
+- **It is as fresh as your last save in Path of Building 2.** Grinding Gear Games is not accepting new apps right now, so a tool like this
+  cannot read your character live. [What else was looked at](docs/LIVE-STATS.md).
+- **A filter cannot read an unidentified item.** It marks what could be good. Identify it, then check it.
+- **There are no prices for single rare items.** Use Exiled Exchange 2 for those.
+- **Scores are judgement calls.** Gear is compared with the build's ideal items, so a low gear score is normal while leveling.
+- **It never buys, trades, signs in or asks for a password.**
+
+## Your data
+
+Your builds, settings and answers stay in the `cache` folder on your PC. Do not share that folder. The tool downloads public game tables,
+league names and prices, and opens a pobb.in link if you paste one. It sends no character data. Its trade links contain the stats to search
+for, and go out only when you click them.
+
+It writes into the game's folder only when you make a filter: one file called `Ring of Exiles.filter`, and the sound files it uses.
+
+## Made possible by
+
+[Path of Building Community](https://pathofbuilding.community/) ([source](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)),
+[repoe-fork](https://repoe-fork.github.io/poe2/), [poe.ninja](https://poe.ninja/poe2),
+[NeverSink](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2), [FilterBlade](https://www.filterblade.xyz/?game=Poe2),
+[Exiled Exchange 2](https://kvan7.github.io/Exiled-Exchange-2/), [pobb.in](https://pobb.in/), [Mobalytics](https://mobalytics.gg/poe-2),
+[Maxroll](https://maxroll.gg/poe2), [PoE Vault](https://www.poe-vault.com/poe2) and [Grinding Gear Games](https://www.grindinggear.com/).
+
+The Credits tab says what each one does here and how to support them. Licences are in [docs/LICENCES.md](docs/LICENCES.md).
+
+## For developers
+
+Python standard library only, one page, no build step. `python -m unittest` runs the tests, and they need no game files.
+Read [docs/NOTES.md](docs/NOTES.md) first.

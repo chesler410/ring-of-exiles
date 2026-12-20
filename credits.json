@@ -1,0 +1,110 @@
+[
+  {
+    "name": "Path of Building Community (PoE2)",
+    "url": "https://pathofbuilding.community/",
+    "source": "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    "support": null,
+    "used_for": "Calculates every total: item checks and gem tests run inside your installed copy, your character comes from its saved builds, and two of its small files ship with this tool.",
+    "relation": "bundled code",
+    "licence": "MIT"
+  },
+  {
+    "name": "repoe-fork",
+    "url": "https://repoe-fork.github.io/poe2/",
+    "source": "https://github.com/repoe-fork/repoe",
+    "support": null,
+    "used_for": "Tables of passives, skill gems and base items, downloaded to your PC and refreshed every 3 days.",
+    "relation": "data",
+    "licence": "MIT for the code. The data is owned by Grinding Gear Games and falls under their terms."
+  },
+  {
+    "name": "poe.ninja",
+    "url": "https://poe.ninja/poe2",
+    "source": null,
+    "support": null,
+    "used_for": "Prices for currency, uncut gems, lineage supports, runes and essences, and the list of current leagues.",
+    "relation": "data",
+    "licence": "No licence stated. Its API page allows use of the economy endpoints, with conditions."
+  },
+  {
+    "name": "NeverSink's filter",
+    "url": "https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2",
+    "source": "https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2",
+    "support": "https://www.patreon.com/Neversink",
+    "used_for": "The usual starting point for your loot filter. Ring of Exiles adds its own rules to a copy of a filter already on your PC.",
+    "relation": "reads your files",
+    "licence": "MIT"
+  },
+  {
+    "name": "FilterBlade",
+    "url": "https://www.filterblade.xyz/?game=Poe2",
+    "source": null,
+    "support": "https://www.patreon.com/Neversink",
+    "used_for": "The website where you customise and sync a loot filter. Ring of Exiles reads the synced copy on your PC and never changes it.",
+    "relation": "reads your files",
+    "licence": "No licence for the site found"
+  },
+  {
+    "name": "Exiled Exchange 2",
+    "url": "https://kvan7.github.io/Exiled-Exchange-2/",
+    "source": "https://github.com/Kvan7/Exiled-Exchange-2",
+    "support": "https://www.patreon.com/awakened_poe_trade",
+    "used_for": "Recommended for checking the price of one rare item in game, which Ring of Exiles cannot do. No code or data is taken from it.",
+    "relation": "link only",
+    "licence": "MIT"
+  },
+  {
+    "name": "pobb.in",
+    "url": "https://pobb.in/",
+    "source": "https://github.com/Dav1dde/pasteofexile",
+    "support": "https://github.com/sponsors/Dav1dde",
+    "used_for": "Opens the Path of Building code behind a pobb.in link that you paste in.",
+    "relation": "data",
+    "licence": "AGPL-3.0 for the site's code, none of which is used here"
+  },
+  {
+    "name": "Mobalytics",
+    "url": "https://mobalytics.gg/poe-2",
+    "source": null,
+    "support": null,
+    "used_for": "Build guides. Ring of Exiles reads the build plan the game has synced to your PC, not the website.",
+    "relation": "reads your files",
+    "licence": "No licence found. Guides belong to their authors and the site."
+  },
+  {
+    "name": "Maxroll",
+    "url": "https://maxroll.gg/poe2",
+    "source": null,
+    "support": null,
+    "used_for": "Build guides to pick a plan from. Nothing is read from the website.",
+    "relation": "link only",
+    "licence": "No licence found. Guides belong to their authors and the site."
+  },
+  {
+    "name": "PoE Vault",
+    "url": "https://www.poe-vault.com/poe2",
+    "source": null,
+    "support": null,
+    "used_for": "Build guides to pick a plan from. Nothing is read from the website.",
+    "relation": "link only",
+    "licence": "No licence found. Guides belong to their authors and the site."
+  },
+  {
+    "name": "Path of Exile 2 trade site",
+    "url": "https://www.pathofexile.com/trade2",
+    "source": null,
+    "support": null,
+    "used_for": "The Shop tab and the item check write search links that open here. Ring of Exiles never reads listings, signs in or buys.",
+    "relation": "link only",
+    "licence": "Grinding Gear Games Terms of Use"
+  },
+  {
+    "name": "Grinding Gear Games",
+    "url": "https://www.grindinggear.com/",
+    "source": null,
+    "support": null,
+    "used_for": "Makes Path of Exile 2 and owns its names and data. Ring of Exiles reads the build plans, filters and settings the game keeps on your PC. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+    "relation": "reads your files",
+    "licence": "Grinding Gear Games Terms of Use"
+  }
+]

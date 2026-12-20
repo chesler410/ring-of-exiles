@@ -1,0 +1,179 @@
+"""Ring of Exiles from the command line, for AI agents and scripts. Prints JSON. Run: python roe.py --help
+
+Uses the same code, saves and settings as the page, and works whether or not the page is running.
+"""
+import argparse
+import json
+import sys
+import urllib.error
+
+import core
+import server
+
+
+def choose(entries, wanted, last, what):
+    """An entry by id or part of its name, else the last one used, else the only one there is."""
+    usable = [x for x in entries if not x.get("error")]
+    if wanted:
+        found = [x for x in usable if x["id"] == wanted] or [x for x in usable if x["name"].lower() == wanted.lower()] \
+            or [x for x in usable if wanted.lower() in x["name"].lower()]
+    else:
+        found = [x for x in usable if x["id"] == last] or usable
+    if len(found) == 1:
+        return found[0]["id"]
+    if not usable:
+        raise core.BuildError(f"There is no {what} yet. Run: python roe.py import")
+    names = "; ".join(f"{x['name']} ({x['id']})" for x in found or usable)
+    raise core.BuildError(f"Say which {what} with --{what}. Choices: {names}")
+
+
+def body(options, partly=False):
+    """The same request the page would send. `partly` allows a missing plan or character, or "none" for neither of those listed.
+    A choice made by name is remembered."""
+    state = server.state()
+    last = state["settings"]
+
+    def one(entries, what):
+        wanted = getattr(options, what)
+        if "none" in (wanted, None if wanted else last.get(what)):
+            if partly:
+                return None
+            raise core.BuildError(f"This needs a {what}. Name one with --{what}, or add one with: python roe.py import")
+        if partly and not wanted and not any(not x.get("error") for x in entries):
+            return None
+        return choose(entries, wanted, last.get(what), what)
+
+    plan, character = one(state["plans"], "plan"), one(state["characters"], "character")
+    goals = last.get("goals") or {} if (plan, character) == (last.get("plan"), last.get("character")) else {}
+    if options.plan or options.character:
+        server.save_json("settings.json", {"plan": plan or "none", "character": character or "none", "goals": goals})
+    return {"plan": plan, "character": character, "goals": goals}
+
+
+def read_text(path):
+    if path in (None, "-"):
+        return sys.stdin.read()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except FileNotFoundError as error:
+        raise core.BuildError(f"There is no file called {path}.") from error
+
+
+def setup(options):
+    changes = {}
+    for pair in options.answers:
+        name, sign, value = pair.partition("=")
+        if not sign:
+            raise core.BuildError("Give answers as name=value, for example currency=exalted.")
+        try:
+            changes[name] = json.loads(value)
+        except ValueError:  # plain text needs no quotes
+            changes[name] = value
+    return server.save_setup(changes) if changes else server.setup()
+
+
+def make_filter(options):
+    request, state = body(options), server.state()
+    used = next((x["id"] for x in state["filters"] if x.get("in_use")), None)
+    return server.make_filter({**request, "filter": choose(state["filters"], options.base, used, "base")})
+
+
+def wear(options):
+    state = server.state()
+    request = {"character": choose(state["characters"], options.character, state["settings"].get("character"), "character")}
+    return server.wear({**request, "off": options.slot} if options.off else {**request, "slot": options.slot, "item": read_text(options.file)})
+
+
+def answer(options):
+    if (options.value is None) != options.undo:
+        raise core.BuildError("Give one of the answers the question offers, or --undo to take it back.")
+    return server.answer({**body(options, partly=True), "id": options.question, "answer": options.value})
+
+
+def passive_tree(options):
+    """What the Trees tab shows, without the drawing."""
+    return {k: v for k, v in server.tree(body(options)).items() if k != "map"}
+
+
+def atlas(options):
+    """Search the atlas, or set what is taken and wanted. Ids come from --find."""
+    changes = {k: [x.strip() for x in v.split(",") if x.strip()] for k, v in (("taken", options.taken), ("targets", options.targets))
+               if v is not None}
+    view = server.atlas(changes)
+    unknown = [x for k, ids in changes.items() for x in ids if x not in view[k]]
+    if unknown:
+        raise core.BuildError(f"Not on the atlas: {', '.join(unknown)}. Find ids with --find. The others were saved.")
+    if options.find:
+        words = options.find.lower().split()
+        return [{"tree": t["name"], **{k: n[k] for k in ("id", "name", "kind", "stats")}} for t in view["trees"] for n in t["map"]["nodes"]
+                if all(w in " ".join([n["name"], *n["stats"]]).lower() for w in words)]
+    return {**view, "trees": [{k: v for k, v in t.items() if k != "map"} for t in view["trees"]]}
+
+
+def import_build(options):
+    return server.import_build({"role": options.role, "name": options.name or "", "text": options.link or read_text(options.file)})
+
+
+COMMANDS = {
+    "setup": (setup, "show what setup found, or save answers given as name=value"),
+    "list": (lambda o: server.state(), "list the builds, characters and filters on this PC"),
+    "assess": (lambda o: server.assessment(body(o, partly=True)), "what the build is, what it needs, and what is still unclear"),
+    "answer": (answer, "answer one question from assess, by its id"),
+    "check": (lambda o: server.analyze(body(o)), "compare the character with the build and rank what to fix"),
+    "item": (lambda o: server.compare_item({**body(o), "item": read_text(o.file)}), "is this item better? Reads item text copied in game"),
+    "wear": (wear, "count an item as worn until the next Path of Building save"),
+    "gems": (lambda o: server.gem_report(body(o)), "what to level, and what each support adds"),
+    "shop": (lambda o: server.shopping({**body(o), "budget": o.budget, "strict": o.strict}), "trade site searches, weakest slot first"),
+    "tree": (passive_tree, "which passive points to take next, and which are off the plan"),
+    "atlas": (atlas, "the cheapest way to the atlas points you want"),
+    "filter": (make_filter, "write the Ring of Exiles loot filter"),
+    "prices": (lambda o: server.prices(), "currency, rune, essence and gem prices"),
+    "import": (import_build, "add a build or character from a code, a pobb.in link or a file"),
+    "credits": (lambda o: server.credits(), "who made the things this uses"),
+}
+
+
+def parser():
+    top = argparse.ArgumentParser(prog="roe.py", description="Ring of Exiles from the command line. Prints JSON.")
+    commands = top.add_subparsers(dest="command", required=True)
+    made = {name: commands.add_parser(name, help=text) for name, (_, text) in COMMANDS.items()}
+    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree"}:
+        more = ', or "none" if it is not listed' if name in ("assess", "answer") else ""
+        made[name].add_argument("--plan", help="id or part of the name; the last one used if left out" + more)
+        made[name].add_argument("--character", help="id or part of the name; the last one used if left out" + more)
+    made["setup"].add_argument("answers", nargs="*", metavar="name=value")
+    made["answer"].add_argument("question", help="the id of the question")
+    made["answer"].add_argument("value", nargs="?", help="one of the options it offers")
+    made["answer"].add_argument("--undo", action="store_true", help="take the answer back")
+    made["atlas"].add_argument("--find", help="words in a point's name or effect")
+    made["atlas"].add_argument("--taken", help="ids you have in game, with commas; replaces the saved list")
+    made["atlas"].add_argument("--targets", help="ids you want, with commas; replaces the saved list")
+    made["wear"].add_argument("slot", choices=server.worn.SLOTS, metavar="slot", help="one of: " + ", ".join(server.worn.SLOTS))
+    made["wear"].add_argument("--character", help="id or part of the name; the last one used if left out")
+    made["wear"].add_argument("--off", action="store_true", help="take it off again")
+    for name in ("item", "import", "wear"):
+        made[name].add_argument("file", nargs="?", help="a file to read; standard input if left out")
+    made["import"].add_argument("--role", choices=("plan", "character"), required=True)
+    made["import"].add_argument("--name")
+    made["import"].add_argument("--link", help="a pobb.in link, instead of a file")
+    made["shop"].add_argument("--budget", type=int)
+    made["shop"].add_argument("--strict", choices=("easy", "normal", "strict"), default="normal")
+    made["filter"].add_argument("--base", help="the filter to start from; the one the game uses if left out")
+    return top
+
+
+def main(words=None):
+    options = parser().parse_args(words)
+    server.IMPORTS.mkdir(parents=True, exist_ok=True)
+    try:
+        result = COMMANDS[options.command][0](options)
+    except (core.BuildError, OSError, urllib.error.URLError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

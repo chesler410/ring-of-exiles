@@ -1,0 +1,727 @@
+"""Ring of Exiles: a local page that compares your PoE2 character with a build plan. Run: python server.py
+
+Listens on this PC only. It reads files the game and Path of Building 2 already save, and fetches public game data
+and prices. It never signs in anywhere, and it only writes to its own cache folder and "Ring of Exiles.filter".
+"""
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import assess
+import core
+import gems
+import item_check
+import loot
+import places
+import shop
+import trees
+import worn
+
+HERE = Path(__file__).parent
+CACHE = HERE / "cache"
+IMPORTS = CACHE / "imports"
+SOUNDS = HERE / "sounds"
+GAME = places.find("game")
+POB = places.find("pob_builds")
+OUT_FILTER = GAME / "Ring of Exiles.filter"
+PORT = 8777
+HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+TABLES = "https://repoe-fork.github.io/poe2/"
+NINJA = "https://poe.ninja/poe2/api/"
+PRICE_TYPES = ["Currency", "UncutGems", "LineageSupportGems", "Runes", "Essences"]
+LOCK = threading.Lock()
+ITEM_LOCK = threading.Lock()
+STARTED = time.time()  # the page reloads itself when this changes
+PAGE_SEEN = 0  # when an open page last checked in
+RELOAD = 3  # exit code that asks for a fresh copy
+PAGE_TIMEOUT = 90  # browsers slow background tabs down to one check a minute
+
+
+VERSION = "0.1"
+CONTACT = ""  # the public repo's address, once there is one: poe.ninja and pobb.in ask for a contact
+AGENT = f"ring-of-exiles/{VERSION}" + (f" (contact: {CONTACT})" if CONTACT else "")
+
+
+def fetch(url, limit=30_000_000):
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(request, timeout=40) as response:
+        body = response.read(limit + 1)
+    if len(body) > limit:
+        raise core.BuildError("That download is too large.")
+    return body.decode("utf-8")
+
+
+def cached(name, max_age, make):
+    """Reuse a cache file until it is too old. If a refresh fails, keep the old copy."""
+    path = CACHE / name
+    if path.exists() and time.time() - path.stat().st_mtime < max_age:
+        return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        value = make()
+    except (OSError, ValueError, KeyError):
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+        raise
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return value
+
+
+def game_data():
+    def make():
+        names = ("passive_skill_trees/Default.min.json", "skill_gems.min.json", "base_items.min.json")
+        return core.prune_data(*[json.loads(fetch(TABLES + n)) for n in names])
+    return cached("gamedata-2.json", 3 * 86400, make)
+
+
+def leagues():
+    """League names from poe.ninja, the current softcore one first."""
+    def make():
+        names = [x["name"] for x in json.loads(fetch(NINJA + "economy/leagues"))]
+        return sorted(names, key=lambda x: x.startswith(("HC ", "Hardcore")))
+    return cached("leagues.json", 86400, make)
+
+
+def prices():
+    league = places.answers()["league"] or leagues()[0]
+
+    def make():
+        rows, rates = [], {}
+        for kind in PRICE_TYPES:
+            query = urllib.parse.urlencode({"league": league, "type": kind})
+            got = json.loads(fetch(f"{NINJA}economy/exchange/current/overview?{query}"))
+            rates = got["core"]["rates"] or rates
+            names = {i["id"]: i["name"] for i in got["items"]}
+            rows += [{"name": names[x["id"]], "type": kind, "divine": x["primaryValue"],
+                      "volume": x.get("volumePrimaryValue"),
+                      "change": (x.get("sparkline") or {}).get("totalChange")}
+                     for x in got["lines"] if x["id"] in names and x.get("primaryValue")]
+        return {"league": league, "rates": rates, "rows": rows, "fetched": time.time()}
+    return cached(f"prices-{re.sub(r'[^a-z0-9]+', '-', league.lower())}.json", 3600, make)
+
+
+def setup():
+    """What setup knows and what is still missing, for the page, the command line and the skill."""
+    try:
+        names = leagues()
+    except (OSError, ValueError, KeyError):  # offline: everything else still works
+        names = []
+    return {"places": places.report(), "answers": places.answers(), "leagues": names, "currencies": places.CURRENCIES,
+            "wear_slots": worn.SLOTS}
+
+
+def save_setup(body):
+    """Keep the answers and start using them at once."""
+    global GAME, POB, OUT_FILTER
+    if body.get("league"):
+        try:
+            names = leagues()
+        except (OSError, ValueError, KeyError):
+            names = []  # offline: take their word for it
+        if names and body["league"] not in names:
+            raise core.BuildError("There is no league called that. Choices: " + ", ".join(names) + ".")
+    places.save(body)
+    GAME, POB = places.find("game"), places.find("pob_builds")
+    OUT_FILTER = GAME / "Ring of Exiles.filter"
+    item_check.INSTALL = places.find("pob_install")
+    for kept in (shop.stat_ids, assess.installed):
+        kept.cache_clear()
+    return setup()
+
+
+def file_id(path):
+    return hashlib.sha256(str(path).encode()).hexdigest()[:16]
+
+
+def plan_files():
+    folders = [(GAME / "OnlineBuildPlans", "*.json", "synced in game"), (GAME / "BuildPlanner", "*.build", "local file"),
+               (IMPORTS, "plan-*.*", "imported")]
+    return [(p, where) for folder, pattern, where in folders if folder.exists() for p in folder.glob(pattern)]
+
+
+def character_files():
+    found = [(p, "Path of Building 2") for p in POB.rglob("*.xml")] if POB.exists() else []
+    return found + [(p, "imported") for p in IMPORTS.glob("character-*.xml")]
+
+
+def filter_files():
+    def ours(path):  # what this tool wrote, under any name: starting from it would stack the rules twice
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            return handle.readline().startswith("# Ring of Exiles. Local filter made from")
+    found = [p for p in GAME.glob("*.filter") if not ours(p)] if GAME.exists() else []
+    online = GAME / "OnlineFilters"
+    return found + (list(online.iterdir()) if online.exists() else [])
+
+
+def display_name(path):
+    """Imports are stored as plan-Name.build or character-Name.xml."""
+    return re.sub(r"^(plan|character)-", "", path.stem) if path.parent == IMPORTS else path.stem
+
+
+FILLED = {}  # the last save of each character with its quest rewards put back, because recalculating takes seconds
+FILL_LOCK = threading.Lock()
+
+
+def wearing(path):
+    """Items the user says they put on since this save was made."""
+    return worn.current(load_json("worn.json", {}).get(file_id(path), []), path.stat().st_mtime)
+
+
+def wear(body):
+    """Put an item on, or take one off with `off`, on a working copy of the save. Nothing is kept unless it fits."""
+    path = pick(character_files(), body.get("character"))
+    if path.suffix != ".xml":
+        raise core.BuildError("This needs a character saved in Path of Building 2.")
+    if body.get("off"):
+        entries = worn.remove(wearing(path), body["off"])
+    else:
+        entries = worn.add(wearing(path), body.get("slot"), body.get("item"), time.time())
+        worn.apply(path.read_text(encoding="utf-8"), entries)
+    with LOCK:
+        save_json("worn.json", {**load_json("worn.json", {}), file_id(path): entries})
+    return {"worn": worn_list(path)}
+
+
+def worn_list(path):
+    """What to show for each item put on. A copied item has its name on the line after its rarity."""
+    return [{"slot": x["slot"], "when": x["when"], "name": re.search(r"Rarity:[^\n]*\n\s*([^\r\n]*)", x["item"])[1].strip()}
+            for x in wearing(path)]
+
+
+def character_text(path):
+    """A character's save, with the quest rewards Path of Building's import dropped and the items put on since.
+    The save itself is not changed."""
+    with FILL_LOCK:
+        entries = wearing(path)
+        stamp = (path.stat().st_mtime_ns, path.stat().st_size, str(entries))
+        if FILLED.get(path, (None,))[0] != stamp:
+            text = path.read_text(encoding="utf-8")
+            if path.suffix != ".xml":
+                return text, False
+            everyone = load_json("quests.json", {})
+            kept = everyone.get(file_id(path), [])
+            text, now, filled = core.keep_quests(text, kept)
+            if now != kept:
+                save_json("quests.json", {**everyone, file_id(path): now})
+            try:
+                text, totals = worn.apply(text, entries)
+            except core.BuildError:  # it fitted when it was added, so a Path of Building update may be the cause
+                entries, totals = [], {}
+            if filled and not entries:
+                totals = item_check.calculate("stats.lua", text)
+            text = core.put_stats(text, totals) if totals else text
+            FILLED[path] = (stamp, text, filled)
+        return FILLED[path][1:]
+
+
+def read_character(path, data):
+    text, filled = character_text(path)
+    build = core.parse_pob(text, data, display_name(path))
+    if filled:
+        build["warnings"].append("Path of Building's import dropped your quest rewards again, so the ones from your last "
+                                 "complete save are used here. You don't need to tick them.")
+    return build
+
+
+def read_build(path, data):
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".xml":
+        return core.parse_pob(text, data, display_name(path))
+    return core.parse_plan(text, data)
+
+
+def pick(files, wanted):
+    """Files are chosen by id from our own listing, so a request can never name a path."""
+    for entry in files:
+        path = entry[0] if isinstance(entry, tuple) else entry
+        if file_id(path) == wanted:
+            return path
+    raise core.BuildError("That file is no longer there. Pick another one.")
+
+
+def filter_name(path):
+    if path.suffix == ".filter":
+        return path.stem
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in (handle.readline() for _ in range(5)):
+            if line.startswith("#name:"):
+                return line[6:].strip() + " (online)"
+    return path.name
+
+
+def load_json(name, default):
+    path = CACHE / name
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+
+def save_json(name, value):
+    (CACHE / name).write_text(json.dumps(value), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- endpoints
+
+def tidy(entries, hidden):
+    """Split a list into what to show and what the user hid. The game keeps old downloads, so only one entry per name
+    and author is used: a synced one before an import, because it stays current, then the newest."""
+    best = {}
+    for entry in sorted(entries, key=lambda x: (x.get("where") == "imported", -x["modified"])):
+        best.setdefault((entry["name"], entry.get("author")), entry)
+    keep = [x for x in entries if x.get("in_use") or x is best[x["name"], x.get("author")]]
+    keep.sort(key=lambda x: -x["modified"])
+    away = [x for x in keep if x["id"] in hidden and not x.get("in_use")]
+    return [x for x in keep if x not in away], away
+
+
+def hide(body):
+    """Hide entries from the lists or bring them back. No file is deleted."""
+    with LOCK:
+        ids = load_json("hidden.json", [])
+        show, more = body.get("show") or [], body.get("hide") or []
+        ids = [x for x in ids if x not in show] + [str(x) for x in more if x not in ids]
+        save_json("hidden.json", ids)
+    return {}
+
+
+def state():
+    global PAGE_SEEN
+    PAGE_SEEN = time.time()
+    data = game_data()
+    plans, characters = [], []
+    for found, out in ((plan_files(), plans), (character_files(), characters)):
+        for path, where in found:
+            entry = {"id": file_id(path), "where": where, "modified": path.stat().st_mtime}
+            try:
+                build = read_build(path, data)
+                entry.update(name=build["name"], author=build["author"], updated=build["updated"], level=build["level"])
+            except (core.BuildError, OSError, ValueError) as error:
+                entry.update(name=display_name(path), error=str(error))
+            out.append(entry)
+        out.sort(key=lambda x: -x["modified"])
+    config = GAME / "poe2_production_Config.ini"
+    text = config.read_text(encoding="utf-8", errors="replace") if config.exists() else ""
+    selected = re.search(r"^item_filter=(.*)$", text, re.M)
+    selected = selected.group(1).strip() if selected else ""
+    filters = [{"id": file_id(p), "name": filter_name(p), "modified": p.stat().st_mtime,
+                "in_use": selected in (p.name, p.stem)} for p in filter_files()]
+    hidden = load_json("hidden.json", [])
+    (plans, old_plans), (filters, old_filters) = tidy(plans, hidden), tidy(filters, hidden)
+    return {"plans": plans, "characters": characters, "filters": filters, "settings": load_json("settings.json", {}),
+            "hidden": {"plan": old_plans, "filter": old_filters}, "started": STARTED}
+
+
+def pair_of(body):
+    return f"{body.get('plan') or ''}:{body.get('character') or ''}"
+
+
+def identify(body, plan, mine):
+    """What the build is, with the user's answers in it. An answer that no longer fits its question is left out."""
+    identity = assess.identify(plan, mine, game_data())
+    for key, value in load_json("answers.json", {}).get(pair_of(body), {}).items():
+        try:
+            identity = assess.apply_answers(identity, {key: value})
+        except core.BuildError:
+            continue
+    return identity
+
+
+def assess_build(body, plan, mine):
+    """What the build is, what to aim for and what is still worth asking."""
+    identity = identify(body, plan, mine)
+    return {"identity": identity, "goals": assess.goals(identity, plan, mine, game_data()),
+            "weights": assess.weights(identity), "questions": assess.questions(identity)}
+
+
+def assessment(body):
+    """Works with a build to follow, a character, or both."""
+    data = game_data()
+    plan = read_build(pick(plan_files(), body["plan"]), data) if body.get("plan") else None
+    mine = read_character(pick(character_files(), body["character"]), data) if body.get("character") else None
+    if not plan and not mine:
+        raise core.BuildError("Add a build to follow or a character first.")
+    return assess_build(body, plan, mine)
+
+
+def answer(body):
+    """Keep one answer about the build, or take it back when the answer is empty."""
+    key, value, pair = body.get("id"), body.get("answer"), pair_of(body)
+    if value is not None:
+        asked = {q["id"]: q["options"] for q in assessment(body)["questions"]}
+        if value not in asked.get(key, []):
+            raise core.BuildError("That answer does not match the question. Load the questions again.")
+    with LOCK:
+        everything = load_json("answers.json", {})
+        mine = {k: v for k, v in everything.get(pair, {}).items() if k != key}
+        everything[pair] = mine if value is None else {**mine, key: value}
+        save_json("answers.json", everything)
+    return assessment(body)
+
+
+def own_goals(body):
+    """The goals the user typed. Zero switches a suggested goal off, and an empty one goes back to the suggestion."""
+    return {k: float(v) for k, v in (body.get("goals") or {}).items() if v is not None}
+
+
+def compare(body):
+    data = game_data()
+    plan_path = pick(plan_files(), body.get("plan"))
+    mine_path = pick(character_files(), body.get("character"))
+    plan, mine = read_build(plan_path, data), read_character(mine_path, data)
+    build = assess_build(body, plan, mine)
+    goals = {k: v["value"] for k, v in build["goals"].items()} | own_goals(body)
+    goals = {k: v for k, v in goals.items() if v}
+    result = core.analyze(plan, mine, data, goals, build["weights"]["areas"])
+    result["build"], result["worn"] = build, worn_list(mine_path)
+    return plan, mine_path, result, goals
+
+
+def analyze(body):
+    plan, mine_path, result, goals = compare(body)
+    plan_id, pair = body["plan"], f"{body['plan']}:{body['character']}"
+    with LOCK:
+        save_json("settings.json", {"plan": plan_id, "character": body["character"], "goals": own_goals(body)})
+        # A plan that changed since last time: keep showing the difference until it is dismissed.
+        seen = load_json("seen-plans.json", {})
+        if plan_id not in seen or body.get("accept_plan"):
+            seen[plan_id] = plan
+            save_json("seen-plans.json", seen)
+        result["plan_changes"] = core.plan_changes(seen[plan_id], plan, game_data())
+        # A new save of the same character against the same plan: say what got better or worse.
+        history = load_json("history.json", {})
+        past = history.get(pair, [])
+        now = {"modified": mine_path.stat().st_mtime, "scores": result["scores"], "goals": goals,
+               "gear": {g["label"]: g["score"] for g in result["gear"]}, "plan": plan["updated"]}
+        if not past or past[-1]["modified"] != now["modified"]:
+            past = (past + [now])[-50:]
+        else:
+            past[-1] = now
+        history[pair] = past
+        save_json("history.json", history)
+    result["worse"], result["better"] = [], []
+    if len(past) > 1 and past[-2]["plan"] == now["plan"]:
+        # Suggested goals move with the character, and then the scores are not comparable. Gear does not depend on them.
+        for group in ("scores", "gear") if past[-2]["goals"] == now["goals"] else ("gear",):
+            for name, score in now[group].items():
+                before = past[-2][group].get(name)
+                if before is not None and score is not None and score != before:
+                    side = result["worse"] if score < before else result["better"]
+                    side.append({"name": name, "before": before, "after": score})
+    result["modified"] = now["modified"]
+    result["plan"] = {k: plan[k] for k in ("name", "author", "link", "updated")}
+    return result
+
+
+def import_build(body):
+    text, role = (body.get("text") or "").strip(), body.get("role")
+    if role not in ("plan", "character"):
+        raise core.BuildError("Choose whether this is the build to follow or your character.")
+    if not text:
+        raise core.BuildError("Paste a code or choose a file first.")
+    link = re.fullmatch(r"(?:https?://)?pobb\.in/([\w-]+)(?:/raw)?/?", text)
+    if link:
+        text = fetch(f"https://pobb.in/{link.group(1)}/raw")
+    elif re.match(r"https?://", text):
+        raise core.BuildError("Only pobb.in links can be read. For Mobalytics, Maxroll or PoE Vault, subscribe to the "
+                              "build on their site. The game syncs it and it shows up in the list here.")
+    data = game_data()
+    if text.startswith("{"):
+        if role == "character":
+            raise core.BuildError("A .build file is a plan. Your character has to come from Path of Building 2.")
+        core.parse_plan(text, data)
+        suffix = ".build"
+    else:
+        text = core.decode_pob(text)
+        core.parse_pob(text, data)
+        suffix = ".xml"
+    name = re.sub(r"[^\w .-]", "", body.get("name") or "").strip(" .")[:60] or time.strftime("Import %Y-%m-%d %H%M%S")
+    path = IMPORTS / f"{role}-{name}{suffix}"
+    path.write_text(text, encoding="utf-8")
+    return {"id": file_id(path)}
+
+
+def copy_sounds(chosen, folder):
+    """Put our sounds beside the filter, where the game looks for them. A file that is already there is left alone."""
+    for name in chosen.values():
+        if name and (SOUNDS / name).exists() and not (folder / name).exists():
+            shutil.copyfile(SOUNDS / name, folder / name)
+
+
+def make_filter(body):
+    plan, mine_path, result, _ = compare(body)
+    base = pick(filter_files(), body.get("filter"))
+    try:
+        price_list = prices()
+    except (OSError, ValueError, KeyError):
+        price_list = None  # the filter still works, and its notes say so
+    answers = places.answers()
+    options = {k: answers[k] for k in ("sound_from", "waystone_tier", "always_show", "sounds")}
+    text, summary = loot.build_filter(base.read_text(encoding="utf-8"), filter_name(base), plan, result, game_data(),
+                                      read_character(mine_path, game_data()), price_list, options)
+    copy_sounds(answers["sounds"], OUT_FILTER.parent)
+    OUT_FILTER.write_text(text, encoding="utf-8", newline="")
+    return {"name": OUT_FILTER.stem, **summary}
+
+
+def page_closed(body):
+    global PAGE_SEEN
+    PAGE_SEEN = 0
+    return {}
+
+
+def compare_item(body):
+    data = game_data()
+    plan = read_build(pick(plan_files(), body.get("plan")), data)
+    mine_path = pick(character_files(), body.get("character"))
+    mine = read_character(mine_path, data)
+    weights = assess_build(body, plan, mine)["weights"]["item"]
+    with ITEM_LOCK:  # one calculator at a time
+        result = item_check.check_item(character_text(mine_path)[0], body.get("item"))
+    for slot in result["slots"]:
+        slot["verdict"] = item_check.verdict(slot, weights)
+    if result["slots"]:
+        try:
+            result["similar"] = shop.similar(result["raw"], result["slots"][0]["slot"], prices()["league"], mine["level"],
+                                             currency=places.answers()["currency"])
+        except (OSError, core.BuildError):  # the verdict is still useful without a link
+            result["similar"] = None
+    return item_check.plan_match(plan, mine, result)
+
+
+GEM_REPORTS = {}  # the last report per save, because Path of Building takes a few seconds
+
+
+def gem_report(body):
+    path = pick(character_files(), body.get("character"))
+    key = (str(path), path.stat().st_mtime, str(wearing(path)))
+    with ITEM_LOCK:
+        if key not in GEM_REPORTS:
+            report = gems.report(character_text(path)[0])
+            GEM_REPORTS.clear()
+            GEM_REPORTS[key] = report
+    return GEM_REPORTS[key]
+
+
+def shopping(body):
+    plan, mine_path, result, _ = compare(body)
+    data, league = game_data(), prices()["league"]
+    try:
+        budget = max(0, int(body.get("budget") or 0))
+    except (TypeError, ValueError) as error:
+        raise core.BuildError("The budget has to be a whole number of exalted orbs.") from error
+    rows = shop.shopping_list(plan, read_character(mine_path, data), result["gear"], data, league, budget, body.get("strict"),
+                              currency=places.answers()["currency"])
+    return {"league": league, "rows": rows}
+
+
+@lru_cache(maxsize=1)
+def passive_tree(install):
+    return trees.load_passive(install)
+
+
+def tree(body):
+    """The passive tree: what is taken, what comes next and what is off the plan."""
+    data, path = game_data(), pick(character_files(), body.get("character"))
+    plan = read_build(pick(plan_files(), body.get("plan")), data)
+    return trees.passive_view(plan, read_character(path, data), passive_tree(item_check.INSTALL), character_text(path)[0])
+
+
+ATLAS = {}  # the loaded atlas tree, because reading it takes a moment
+
+
+def atlas_data():
+    raw = cached("atlas.json", 3 * 86400, lambda: json.loads(fetch(TABLES + "passive_skill_trees/Atlas.min.json")))
+    if not ATLAS:
+        ATLAS["tree"] = trees.load_atlas(json.dumps(raw))
+    return ATLAS["tree"]
+
+
+def atlas(body):
+    """The atlas tree with the ticks and targets the user set. The game does not share them, so they are kept here."""
+    with LOCK:
+        kept = load_json("my-atlas.json", {"taken": [], "targets": []})
+        view = trees.atlas_view(atlas_data(), body.get("taken", kept["taken"]), body.get("targets", kept["targets"]))
+        save_json("my-atlas.json", {k: view[k] for k in ("taken", "targets")})
+    return view
+
+
+def credits():
+    return json.loads((HERE / "credits.json").read_text(encoding="utf-8"))
+
+
+GET = {"/api/state": state, "/api/prices": prices, "/api/setup": setup, "/api/credits": credits}
+FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javascript"),
+         "/more.js": ("more.js", "text/javascript"),
+         **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
+POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter,
+        "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
+        "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
+        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, body, kind="application/json"):
+        payload = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def run(self, action, *args):
+        try:
+            self.reply(200, action(*args))
+        except core.BuildError as error:
+            self.reply(400, {"error": str(error)})
+        except (urllib.error.URLError, TimeoutError) as error:
+            self.reply(502, {"error": f"Could not download that: {error}"})
+        except Exception as error:  # the page should show a failure, not hang
+            self.log_error("%r", error)
+            self.reply(500, {"error": f"{type(error).__name__}: {error}"})
+
+    def trusted(self):
+        """Other websites must not be able to drive this server through the browser."""
+        origin = self.headers.get("Origin")
+        ok = self.headers.get("Host") in HOSTS and (not origin or urllib.parse.urlsplit(origin).netloc in HOSTS)
+        if not ok:
+            self.reply(403, {"error": "This page only answers on this PC."})
+        return ok
+
+    def do_GET(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if not self.trusted():
+            return
+        if path in FILES:
+            name, kind = FILES[path]
+            self.reply(200, (HERE / name).read_bytes(), kind)
+        elif path in GET:
+            self.run(GET[path])
+        else:
+            self.reply(404, {"error": "Not found"})
+
+    def do_POST(self):
+        if not self.trusted():
+            return
+        if self.path == "/api/quit" and self.headers.get("Content-Type") == "application/json":
+            self.reply(200, {"quitting": True, "page_open": time.time() - PAGE_SEEN < PAGE_TIMEOUT})
+            with LOCK:  # let a save finish first
+                self.server.shutdown()
+            return
+        action, size = POST.get(self.path), int(self.headers.get("Content-Length") or 0)
+        if not action or self.headers.get("Content-Type") != "application/json" or size > 10_000_000:
+            self.reply(400, {"error": "Bad request"})
+            return
+        try:
+            body = json.loads(self.rfile.read(size))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            self.reply(400, {"error": "Bad request"})
+            return
+        self.run(action, body)
+
+    def log_message(self, *args):
+        pass
+
+
+def ask_old_copy_to_quit():
+    """The old copy's answer, or None if whatever is on the port is not a copy that can quit."""
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/quit", data=b"{}",
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            answer = json.loads(response.read(1000))
+    except (OSError, ValueError):
+        return None
+    return answer if isinstance(answer, dict) and answer.get("quitting") else None
+
+
+def claim_port():
+    """Start listening. A copy that is already running is replaced, so a restart always runs the current code.
+
+    Returns the server (None if the port is taken) and whether the old copy's page is still open in a browser.
+    """
+    ThreadingHTTPServer.allow_reuse_address = False  # on Windows, reuse lets two copies share the port
+    answer = None
+    for _ in range(50):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", PORT), Handler), bool(answer and answer.get("page_open"))
+        except OSError:
+            answer = answer or ask_old_copy_to_quit()
+            if not answer:
+                return None, False
+            time.sleep(0.1)
+    return None, False
+
+
+def code_state():
+    return {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in HERE.glob("*.py") if not p.name.startswith("test_")}
+
+
+def new_code(before):
+    """True once the code on disk differs from what is running and all of it can be read as Python."""
+    try:
+        if code_state() == before:
+            return False
+        for name in code_state():
+            compile((HERE / name).read_text(encoding="utf-8"), name, "exec")
+    except (OSError, SyntaxError, ValueError):  # a file is still being written
+        return False
+    return True
+
+
+def watch_code(server, before, changed):
+    while not new_code(before):
+        time.sleep(2)
+    changed.set()
+    with LOCK:  # let a save finish first
+        server.shutdown()
+
+
+def serve():
+    before = code_state()
+    IMPORTS.mkdir(parents=True, exist_ok=True)
+    server, page_open = claim_port()
+    if not server:
+        sys.exit(f"Port {PORT} is in use and could not be taken over. Close any other Ring of Exiles tab, then try again.")
+    print(f"Ring of Exiles is at http://127.0.0.1:{PORT}  (Ctrl+C stops it)")
+    if page_open:
+        print("The page is already open in your browser. That tab reloads itself within about a minute.")
+    elif "--no-browser" not in sys.argv:
+        webbrowser.open(f"http://127.0.0.1:{PORT}")
+    changed = threading.Event()
+    threading.Thread(target=watch_code, args=(server, before, changed), daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    server.server_close()
+    if changed.is_set():
+        print("Ring of Exiles was updated. Starting the new version.", flush=True)
+        sys.exit(RELOAD)
+
+
+def main():
+    """Run the server as a child, and start it again whenever its code has changed."""
+    options = sys.argv[1:]
+    try:
+        while (code := subprocess.call([sys.executable, __file__, "--serve", *options])) == RELOAD:
+            options = ["--no-browser"]
+    except KeyboardInterrupt:
+        code = 0
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    serve() if "--serve" in sys.argv else main()

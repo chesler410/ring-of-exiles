@@ -1,0 +1,55 @@
+# Notes for developers
+
+## Files
+
+| File | Job |
+|---|---|
+| `server.py` | The local page's server, on 127.0.0.1 only. Downloads, caches and endpoints |
+| `roe.py` | The same features as JSON commands, for agents and scripts |
+| `core.py` | Reads builds and saves, compares them, ranks the gaps |
+| `assess.py` | Works out what a build is, its goals and what matters for it, and what to ask |
+| `places.py` | Finds the folders and keeps the setup answers |
+| `loot.py` | Writes the filter |
+| `shop.py` | Writes trade site searches |
+| `trees.py`, `trees.js` | Passive and atlas trees |
+| `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
+| `index.html`, `more.js` | The page |
+| `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |
+| `.claude/skills`, `.agents/skills` | The same skill twice, because agents look in different places. A test keeps them equal |
+
+## Where things come from
+
+| What | Source |
+|---|---|
+| Build to follow | Plans the game synced (`OnlineBuildPlans`), `.build` files in `BuildPlanner`, or imports |
+| Your character | Path of Building 2 saves, or an imported code or `.xml` |
+| Filters | `.filter` files and the synced online filters |
+| Prices | poe.ninja, refreshed hourly |
+| Game data | repoe-fork tables, refreshed every 3 days. The passive tree comes from the installed Path of Building 2 |
+
+## Behaviour worth knowing
+
+- The server restarts when its code changes, and open pages reload. Starting it again replaces the running copy.
+- The page rechecks every 8 seconds. `cache/` can be deleted, but that also deletes imported builds, answers and atlas ticks.
+- Scores: points lost divided by effort (respec, then gems, then gear). Weights are judgement calls, in `core.py` and `assess.py`.
+- **Quest rewards:** Path of Building's import can leave every campaign reward off, so Spirit, resistances and mana read low. The last save that had
+  them is kept in `cache/quests.json` and put back on a working copy. The save itself is never changed.
+- **Trade links** only search. Stat ids come from Path of Building's `Data/TradeSiteStats.lua`.
+- **Gem damage** treats each skill alone, cast without a break. Combos are not counted.
+- **Item checks** do not cover charms and jewels. Empty sockets count as empty.
+- `pob/HeadlessWrapper.lua` and `_SimpleGraphic.def.lua` come from Path of Building 2 v0.26.0 (see `pob/LICENSE.md`). If an update breaks the
+  calculator, fetch both again from the matching release.
+
+## Filter rules
+
+- The first matching rule wins in the game, unless it says `Continue`. The added rules go on top of the player's own.
+- Prices become bands at 100, 20, 5 and 1 exalted. An item with less than 2 divines traded cannot reach a sound band on its price alone.
+- Sounds use `CustomAlertSoundOptional` after a built-in sound. A plain `CustomAlertSound` with a missing file stops the whole filter loading.
+
+## Do not
+
+- Reuse Path of Building's client id or saved login, or touch `POESESSID`.
+- Read listings, click in the game, or fetch pages from sites that block bots.
+- Copy guide text into the repo.
+
+Look again when Grinding Gear Games reopens app registration: https://www.pathofexile.com/developer/docs

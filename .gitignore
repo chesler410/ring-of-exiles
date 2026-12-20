@@ -1,0 +1,12 @@
+# Personal: characters, imports, settings, downloaded data
+cache/
+NEXT.md
+MORNING.md
+*.filter
+*.build
+*.local.json
+# Build output
+__pycache__/
+*.pyc
+# The originals. make_sounds.py makes them again
+sounds/*.wav
