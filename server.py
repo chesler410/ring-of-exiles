@@ -553,12 +553,30 @@ def atlas_data():
     return ATLAS["tree"]
 
 
+def atlas_plan(plan, aims):
+    """Which guide or plan one atlas tree follows, in the user's words. Its targets are kept too, to tell when they change."""
+    name, link, note = (str(plan.get(k) or "").strip()[:size] for k, size in (("name", 80), ("link", 300), ("note", 300)))
+    if plan.get("tree") not in aims:
+        raise core.BuildError("That atlas tree is not there any more. Load the page again.")
+    if link and not re.fullmatch(r"https?://\S+", link):
+        raise core.BuildError("The link has to start with http:// or https://.")
+    return {plan["tree"]: {"name": name, "link": link, "note": note, "targets": aims[plan["tree"]]}} if name else {}
+
+
 def atlas(body):
-    """The atlas tree with the ticks and targets the user set. The game does not share them, so they are kept here."""
+    """The atlas tree with the ticks, targets and plan names the user set. The game does not share them, so they are kept here."""
     with LOCK:
         kept = load_json("my-atlas.json", {"taken": [], "targets": []})
         view = trees.atlas_view(atlas_data(), body.get("taken", kept["taken"]), body.get("targets", kept["targets"]))
-        save_json("my-atlas.json", {k: view[k] for k in ("taken", "targets")})
+        shown, plans = view.get("trees", []), kept.get("plans", {})
+        aims = {t["id"]: sorted(n["id"] for n in t["map"]["nodes"] if n["target"]) for t in shown}
+        if body.get("plan"):  # an empty name takes the plan off
+            named = atlas_plan(body["plan"], aims)
+            plans = {k: v for k, v in plans.items() if k != body["plan"]["tree"]} | named
+        save_json("my-atlas.json", {"taken": view["taken"], "targets": view["targets"], "plans": plans})
+    for t in shown:
+        plan = plans.get(t["id"])
+        t["plan"] = plan and {"name": plan["name"], "link": plan["link"], "note": plan["note"], "changed": plan["targets"] != aims[t["id"]]}
     return view
 
 

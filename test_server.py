@@ -336,6 +336,30 @@ class Atlas(unittest.TestCase):
             server.atlas({"taken": ["a", "gone"], "targets": ["b"]})
             self.assertEqual(server.atlas({}), {"taken": ["a"], "targets": ["b"]})
 
+    def test_each_tree_says_which_plan_it_follows(self):
+        def view(atlas, taken, targets):
+            return {"taken": taken, "targets": targets, "trees": [
+                {"id": r, "map": {"nodes": [{"id": x, "target": x in targets} for x in ids]}} for r, ids in (("1", "ab"), ("2", "cd"))]}
+
+        def plans():
+            return [t["plan"] for t in server.atlas({})["trees"]]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(server, "CACHE", server.Path(folder)), \
+                mock.patch.object(server, "atlas_data", return_value={}), mock.patch.object(server.trees, "atlas_view", view):
+            server.atlas({"targets": ["a", "c"]})
+            self.assertEqual(plans(), [None, None])
+            server.atlas({"plan": {"tree": "1", "name": " Rares first ", "link": "https://example.com/a", "note": "Safe first"}})
+            self.assertEqual(plans(), [{"name": "Rares first", "link": "https://example.com/a", "note": "Safe first",
+                                        "changed": False}, None])
+            server.atlas({"targets": ["a", "d"]})  # a target of the other tree
+            self.assertFalse(plans()[0]["changed"])
+            server.atlas({"targets": ["b", "d"], "taken": ["a"]})
+            self.assertEqual((plans()[0]["name"], plans()[0]["changed"]), ("Rares first", True))
+            for wrong in ({"link": "javascript:alert(1)"}, {"link": "example.com"}, {"tree": "9"}):
+                with self.assertRaises(server.core.BuildError):
+                    server.atlas({"plan": {"tree": "1", "name": "x", **wrong}})
+            server.atlas({"plan": {"tree": "1", "name": ""}})
+            self.assertEqual(plans(), [None, None])
+
 
 class Reload(unittest.TestCase):
     def test_only_finished_code_changes_count(self):

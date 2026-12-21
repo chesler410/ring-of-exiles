@@ -22,6 +22,7 @@ const LOOK = `
 .roe-go.big { font-weight:600; color:var(--gold); } .roe-sub { display:block; color:var(--dim); margin-left:34px; } .roe-warn { color:var(--bad); } .roe-row input[type=checkbox] { width:18px; height:18px; flex:none; align-self:center; }
 .roe-tag { display:inline-block; border:1px solid currentColor; border-radius:4px; padding:0 6px; font-size:13px; margin:2px 6px 0 0; color:var(--dim); } .roe-tag.warn { color:var(--bad); } .roe-tag.do { color:var(--gold); }
 .roe-note { border-left:3px solid var(--mid); padding:2px 0 2px 10px; margin:0 0 10px; font-size:14px; }
+.roe-follow { margin:0 0 4px; font-size:15px; } .roe-follow a, .roe-follow b { color:var(--gold); font-weight:600; }
 .roe-list details { margin-top:14px; } .roe-list summary { cursor:pointer; font:600 17px/1.3 Georgia,serif; } .roe-pick input { width:100%; margin:8px 0 4px; }
 @media (max-width:900px) { .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; } .roe-map canvas { height:60vh; } }`;
 
@@ -441,6 +442,40 @@ function drawAtlas(node, view, onChange) {
       return bar;
     },
   });
+  const top = el("div");
+  const follow = () => { // which guide or plan this tree follows, in the player's own words
+    const p = tree.plan, line = el("p", p ? "Following: " : "Following: nothing named yet", p ? "roe-follow" : "roe-follow dim"), out = [line];
+    if (p) {
+      const name = el(p.link ? "a" : "b", p.name);
+      if (p.link) { name.href = p.link; name.target = "_blank"; name.rel = "noopener noreferrer"; }
+      line.append(name);
+      if (p.note) out.push(el("p", p.note, "dim small"));
+      if (p.changed) out.push(el("p", "Your targets changed since you named this plan. Save it again if it still fits.", "roe-note"));
+    }
+    const form = el("form", null, "roe-pick");
+    const field = (key, label, size) => {
+      const wrap = el("label", label, "small"), input = el("input");
+      input.maxLength = size;
+      input.value = p ? p[key] : "";
+      input.dataset.key = `follow-${key}`;
+      wrap.append(input);
+      form.append(wrap);
+      return input;
+    };
+    const name = field("name", "Name", 80), link = field("link", "Link to the guide, if there is one", 300), note = field("note", "Note", 300);
+    const send = plan => { keep.open = {...keep.open, follow: false}; onChange({plan: {tree: tree.id, ...plan}}); };
+    const save = button("Save", null, "follow-save");
+    save.type = "submit";
+    name.required = true;
+    link.type = "url";
+    link.pattern = "https?://.+";
+    link.title = "Starts with http:// or https://";
+    form.append(save);
+    if (p) form.append(" ", button("Remove", () => send({name: ""}), "follow-remove"));
+    form.onsubmit = e => { e.preventDefault(); send({name: name.value, link: link.value, note: note.value}); };
+    top.append(...out); // above the map, so it shows without scrolling
+    return fold(p ? "Change what you follow" : "Name what you follow", false, "follow", keep, form);
+  };
   const bar = el("div", null, "roe-bar");
   for (const t of view.trees) {
     const aims = t.map.nodes.filter(n => n.target && n.state !== "taken").length;
@@ -453,7 +488,7 @@ function drawAtlas(node, view, onChange) {
     el("p", `${many(tree.cost, "point")} to every target. ${tree.exact ? "No path is cheaper." : "With this many targets the path is a good one, but maybe not the cheapest."} Tick each point once you have it in game.`, "dim small"),
     ...steps(tree.steps, chart, s => ({first: tick(s), tags: [...(s.target ? [["Your target", "do"]] : []), ...(s.points ? [] : [["Free"]])]})));
   else list.append(el("p", "Pick a target below or on the map, and the cheapest way there shows up here.", "dim"));
-  list.append(el("p", view.unlocks, "dim small"));
+  list.append(el("p", view.unlocks, "dim small"), follow());
 
   const points = tree.map.nodes.filter(n => n.kind !== "start"), have = points.filter(n => taken.has(n.id));
   const search = el("input"), found = el("ul"), box = el("div", null, "roe-pick");
@@ -474,7 +509,7 @@ function drawAtlas(node, view, onChange) {
   list.append(fold("Pick targets", true, "find", keep, el("p", "The tick box means you have it. The marks come from the wording, so read the text too.", "dim small"), box));
   if (have.length) list.append(fold(`Taken: ${have.length}`, false, "have", keep, listing(have.map(n => row({...n, n: 0}, chart, {key: "have", first: tick(n)})))));
   grid.append(chart.box, list);
-  swap(node, list, keep, bar, grid);
+  swap(node, list, keep, bar, top, grid);
 }
 
 window.RoeTrees = {drawPassive, drawAtlas};
