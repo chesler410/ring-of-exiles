@@ -7,22 +7,22 @@ const LOOK = `
 .roe-map { position:relative; } .roe-map canvas { display:block; width:100%; height:min(72vh,640px); border:1px solid var(--line); border-radius:8px;
   background:var(--bg); touch-action:none; cursor:grab; } .roe-map canvas.on-point { cursor:pointer; } .roe-map canvas.moving { cursor:grabbing; }
 .roe-bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .roe-bar button, .roe-info button, .roe-pick button { padding:4px 10px; font-size:14px; }
-.roe-bar button[aria-pressed=true], .roe-pick button[aria-pressed=true] { color:var(--gold); border-color:var(--gold); }
-.roe-tip { position:absolute; z-index:2; max-width:300px; pointer-events:none; background:var(--panel); border:1px solid var(--gold); border-radius:6px;
-  padding:8px 10px; font-size:14px; line-height:1.4; } .roe-tip p, .roe-info p { margin:2px 0 0; } .roe-tip b { color:var(--gold); }
+.roe-bar button[aria-pressed=true], .roe-pick button[aria-pressed=true] { color:var(--accent); border-color:var(--accent); }
+.roe-tip { position:absolute; z-index:2; max-width:300px; pointer-events:none; background:var(--panel); border:1px solid var(--accent); border-radius:6px;
+  padding:8px 10px; font-size:14px; line-height:1.4; } .roe-tip p, .roe-info p { margin:2px 0 0; } .roe-tip b { color:var(--accent); }
 .roe-legend { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0 0; padding:0; list-style:none; font-size:14px; color:var(--dim); }
 .roe-legend li { display:flex; align-items:center; gap:6px; margin:0; } .roe-legend canvas { width:22px; height:22px; }
 .roe-info { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-top:10px; font-size:15px; min-height:74px; }
 .roe-info .roe-bar { margin:8px 0 0; }
 .roe-list { max-height:calc(min(72vh,640px) + 150px); overflow-y:auto; padding-right:8px; overscroll-behavior:contain; }
-.roe-list h3 { font:600 17px/1.3 Georgia,serif; margin:18px 0 6px; } .roe-list h3:first-child { margin-top:0; } .roe-list h4 { font-size:14px; font-weight:600; color:var(--gold); margin:14px 0 4px; }
+.roe-list h3 { font:600 17px/1.3 Georgia,serif; margin:18px 0 6px; } .roe-list h3:first-child { margin-top:0; } .roe-list h4 { font-size:14px; font-weight:600; color:var(--accent); margin:14px 0 4px; }
 .roe-list ol, .roe-list ul { list-style:none; margin:0; padding:0; } .roe-list li { margin:0; padding:5px 0; border-bottom:1px solid var(--line); font-size:14px; line-height:1.4; }
-.roe-row { display:flex; gap:8px; align-items:baseline; width:100%; } .roe-num { min-width:26px; color:var(--gold); font-variant-numeric:tabular-nums; }
+.roe-row { display:flex; gap:8px; align-items:baseline; width:100%; } .roe-num { min-width:26px; color:var(--accent); font-variant-numeric:tabular-nums; }
 .roe-go { flex:1; min-width:0; text-align:left; background:none; border:0; padding:2px 0; font-size:15px; } .roe-go:hover { text-decoration:underline; }
-.roe-go.big { font-weight:600; color:var(--gold); } .roe-sub { display:block; color:var(--dim); margin-left:34px; } .roe-warn { color:var(--bad); } .roe-row input[type=checkbox] { width:18px; height:18px; flex:none; align-self:center; }
-.roe-tag { display:inline-block; border:1px solid currentColor; border-radius:4px; padding:0 6px; font-size:13px; margin:2px 6px 0 0; color:var(--dim); } .roe-tag.warn { color:var(--bad); } .roe-tag.do { color:var(--gold); }
+.roe-go.big { font-weight:600; color:var(--accent); } .roe-sub { display:block; color:var(--dim); margin-left:34px; } .roe-warn { color:var(--bad); } .roe-row input[type=checkbox] { width:18px; height:18px; flex:none; align-self:center; }
+.roe-tag { display:inline-block; border:1px solid currentColor; border-radius:4px; padding:0 6px; font-size:13px; margin:2px 6px 0 0; color:var(--dim); } .roe-tag.warn { color:var(--bad); } .roe-tag.do { color:var(--accent); }
 .roe-note { border-left:3px solid var(--mid); padding:2px 0 2px 10px; margin:0 0 10px; font-size:14px; }
-.roe-follow { margin:0 0 4px; font-size:15px; } .roe-follow a, .roe-follow b { color:var(--gold); font-weight:600; }
+.roe-follow { margin:0 0 4px; font-size:15px; } .roe-follow a, .roe-follow b { color:var(--accent); font-weight:600; }
 .roe-list details { margin-top:14px; } .roe-list summary { cursor:pointer; font:600 17px/1.3 Georgia,serif; } .roe-pick input { width:100%; margin:8px 0 4px; }
 @media (max-width:900px) { .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; } .roe-map canvas { height:60vh; } }`;
 
@@ -49,7 +49,7 @@ const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function colours(node) {
   const css = getComputedStyle(node), get = (name, other) => css.getPropertyValue(name).trim() || other;
-  return {bg: get("--bg", "#14110f"), text: get("--text", "#ece3d6"), dim: get("--dim", "#ab9c8a"), gold: get("--gold", "#e0a94a"),
+  return {bg: get("--bg", "#14110f"), text: get("--text", "#ece3d6"), dim: get("--dim", "#ab9c8a"), gold: get("--accent", "#e0a94a"),
           good: get("--good", "#6fbf8b"), bad: get("--bad", "#e2694f")};
 }
 
@@ -94,7 +94,7 @@ function paint(ctx, c, n, x, y, r) {
     ctx.stroke();
   }
   if (n.n && r > 7 && (n.state === "next" || n.state === "later")) {
-    ctx.fillStyle = n.state === "next" ? "#1c1408" : c.gold;
+    ctx.fillStyle = n.state === "next" ? "var(--on-accent)" : c.gold;
     ctx.font = `700 ${Math.min(15, Math.max(9, r * 0.95))}px "Segoe UI", system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
