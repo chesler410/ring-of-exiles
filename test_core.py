@@ -200,6 +200,13 @@ class CoreTest(unittest.TestCase):
             with self.subTest(text), self.assertRaises(core.BuildError):
                 core.parse_plan(text, DATA)
 
+    def test_one_point_off_the_plan_reads_as_one(self):
+        def title(count):
+            passives = {"off_plan_count": count, "off_plan": [], "next": [], "spent": 10}
+            return core.rank_gaps([], 0, passives, [], {}, [], {"passives": 1})[0]["title"]
+        self.assertEqual(title(1), "1 passive point is off the plan")
+        self.assertEqual(title(2), "2 passive points are off the plan")
+
     def test_plan_changes(self):
         self.assertIsNone(core.plan_changes(self.plan, self.plan, DATA))
         newer = json.loads(PLAN)

@@ -6,16 +6,46 @@ const GOAL_NAMES = {spirit:"Spirit", mana:"Max mana", regen:"Mana regen", life:"
 const SURE = {high:"", told:"you said so", medium:"fairly sure", low:"a guess", none:"not known"};
 const BANDS = {jackpot:"100 exalted or more", great:"20 to 100 exalted", good:"5 to 20 exalted", upgrade:"Possible gear upgrade"};
 
+// ---------------------------------------------------------------- small helpers
+
+// One short sentence for screen readers. Whole tables would be read out from top to bottom.
+function say(text) { $("say").textContent = text; }
+
+// Runs a job once, with the button saying so. A second press does nothing until it is done.
+async function busy(button, text, job) {
+  const was = button.textContent, focused = document.activeElement === button;
+  button.disabled = true; if (text) button.textContent = text;
+  try { await job(); }
+  finally {
+    button.disabled = false; if (text) button.textContent = was;
+    if (focused && [document.body, button].includes(document.activeElement)) button.focus({preventScroll:true});
+  }
+}
+
+// Redraws without closing what is open, or losing the focus or a half-typed path.
+function keepPlace(redraw) {
+  const mark = e => e.tagName + (e.ariaLabel || e.labels?.[0]?.firstChild?.textContent || (e.querySelector?.("summary") || e).textContent);
+  const a = document.activeElement, was = mark(a), typed = a.type === "text" ? a.value : null, open = [...document.querySelectorAll("details[open]")].map(mark);
+  redraw();
+  for (const d of document.querySelectorAll("details")) if (!d.open && open.includes(mark(d))) d.open = true;
+  if (a === document.body || document.activeElement === a) return;
+  const again = a.isConnected ? a : [...document.querySelectorAll(a.tagName)].find(e => mark(e) === was);
+  again?.focus({preventScroll:true});
+  if (again && typed != null && again.value !== typed) { again.value = typed; again.onblur = () => { again.onblur = null; if (again.value === typed) again.onchange?.(); }; }
+}
+
+// ---------------------------------------------------------------- the build
+
 function drawBuild(build) {
   const i = build.identity, box = $("build"), sure = i.confidence, capital = s => s[0].toUpperCase() + s.slice(1);
-  const row = (name, value, level) => [name, (value || "not known") + (SURE[level] ? ` (${SURE[level]})` : "")];
-  const facts = el("table"), why = el("details"), wrap = el("div", null, "scroll");
-  table(facts, ["", ""], [row("Class", [i.ascendancy, i.class].filter(Boolean).join(", "), sure.class), row("Where you are", i.stage, sure.stage),
+  const row = (name, value, level) => [name, capital(value || "not known") + (SURE[level] ? ` (${SURE[level]})` : "")];
+  const facts = el("dl", null, "facts"), why = el("details"), asks = el("div");
+  asks.id = "asks"; asks.append(...build.questions.map(question));
+  facts.append(...[row("Class", [i.ascendancy, i.class].filter(Boolean).join(", "), sure.class), row("Where you are", i.stage, sure.stage),
     row("Main skill", i.main_skill, sure.main_skill), row("Deals damage with", [i.style, i.damage_types.join(" and ")].filter(Boolean).join(", "), sure.style),
-    row("Stays alive with", i.layers.join(" and ") || i.defence, sure.defence)]);
-  facts.rows[0].remove(); wrap.append(facts);
+    row("Stays alive with", i.layers.join(" and ") || i.defence, sure.defence)].map(([name, value]) => { const pair = el("div"); pair.append(el("dt", name), el("dd", value)); return pair; }));
   why.append(el("summary", "Why it thinks so"), ...i.evidence.concat(build.weights.notes).map(x => el("p", capital(x), "dim small")));
-  box.replaceChildren(el("h2", "What this build is"), wrap, ...build.questions.map(question), why);
+  box.replaceChildren(el("h2", "What this build is"), facts, asks, why);
   if (i.answered.length) {
     const undo = el("button", "Ask me again");
     undo.onclick = async () => { for (const id of i.answered) await send(id, null); run(); };
@@ -31,21 +61,32 @@ function question(q) {
   pick.append(el("option", "Choose"), ...q.options.map(o => el("option", o)));
   pick.options[0].value = "";
   pick.onchange = async () => {
-    try { await send(q.id, pick.value); run(); } catch (e) { $("message").replaceChildren(notice("That answer was not kept", [e.message], true)); }
+    if (!pick.value) return;
+    try {
+      await send(q.id, pick.value); await run();
+      if (document.activeElement === document.body) $("build").querySelector(".ask select, button")?.focus({preventScroll:true});  // on to the next question
+    } catch (e) { $("message").replaceChildren(notice("That answer was not kept", [e.message], true)); }
   };
   label.append(pick); box.append(label, el("p", q.why, "dim small"));
   return box;
 }
 
-// An empty box follows the suggestion. Zero switches a goal off.
+// An empty box follows the suggestion. Zero switches a goal off. The boxes are kept between redraws, so tabbing through them works.
+const goalBoxes = {};
+function goalBox(k) {
+  const l = el("label", GOAL_NAMES[k]), i = el("input");
+  i.type = "number"; i.min = 0; i.onchange = () => { if (i.value === "") delete goals[k]; else goals[k] = Number(i.value); run(); };
+  l.append(i); return i;
+}
 function drawGoals(suggested) {
   const keys = Object.keys(GOAL_NAMES).filter(k => suggested[k] || goals[k] != null), why = el("details");
-  $("goals").replaceChildren(...keys.map(k => {
-    const l = el("label", GOAL_NAMES[k]), i = el("input"), hint = suggested[k]?.value;
-    i.type = "number"; i.min = 0; i.value = goals[k] ?? ""; i.placeholder = hint ? Math.round(hint) : "no goal";
-    i.onchange = () => { if (i.value === "") delete goals[k]; else goals[k] = Number(i.value); run(); };
-    l.append(i); return l;
-  }));
+  const labels = keys.map(k => {
+    const i = goalBoxes[k] ??= goalBox(k), hint = suggested[k]?.value;
+    i.placeholder = hint ? Math.round(hint) : "no goal";
+    if (i !== document.activeElement) i.value = goals[k] ?? "";
+    return i.parentElement;
+  });
+  if (labels.length !== $("goals").children.length || labels.some((l, n) => l !== $("goals").children[n])) $("goals").replaceChildren(...labels);
   why.append(el("summary", "Where the suggestions come from"), ...keys.filter(k => suggested[k]).map(k =>
     el("p", `${GOAL_NAMES[k]}${suggested[k].value ? ", " + Math.round(suggested[k].value) : ""}: ${suggested[k].why} (${suggested[k].source})`, "dim small")));
   $("goalsWhy").replaceChildren(why);
@@ -56,19 +97,24 @@ function drawGoals(suggested) {
 let setupInfo = null;
 
 async function loadSetup() {
-  try { drawSetup(setupInfo = await api("/api/setup")); } catch (e) { $("setupDone").textContent = e.message; }
+  try { showSetup(await api("/api/setup")); } catch (e) { $("setupDone").textContent = e.message; }
 }
 
 async function keep(changes, where) {
-  try { drawSetup(setupInfo = await api("/api/setup", changes)); $(where).textContent = "Saved."; prices = null; shopStale = true; }
+  $(where).textContent = "";
+  try { showSetup(await api("/api/setup", changes)); $(where).textContent = "Saved."; prices = null; shopStale = true; }
   catch (e) { $(where).textContent = e.message; }
 }
 
+const budgetUnit = () => { const c = setupInfo?.answers.currency; return !c || c === "any" ? "exalted" : c; };
+function showSetup(s) { setupInfo = s; $("budgetUnit").textContent = `Total budget, in ${budgetUnit()}`; keepPlace(() => drawSetup(s)); }
+
 function drawSetup(s) {
+  const put = (id, value) => { if ($(id) !== document.activeElement) $(id).value = value; };  // leave a box alone while it is being typed in
   const a = s.answers, choose = (select, list, value) => { select.replaceChildren(...list.map(([v, t]) => { const o = el("option", t); o.value = v; return o; })); select.value = value; };
   choose($("league"), [["", `Current league${s.leagues.length ? `, ${s.leagues[0]}` : ""}`], ...s.leagues.map(x => [x, x])], a.league);
   choose($("currency"), s.currencies.map(c => [c, c === "any" ? "Any, worth up to my budget" : `Only ${c}`]), a.currency);
-  $("about").value = a.about; $("about").onchange = () => keep({about:$("about").value.trim()}, "setupDone");
+  put("about", a.about); $("about").onchange = () => keep({about:$("about").value.trim()}, "setupDone");
   $("league").onchange = () => keep({league:$("league").value}, "setupDone");
   $("currency").onchange = () => keep({currency:$("currency").value}, "setupDone");
   const folders = where => Object.entries(s.places).map(([name, p]) => {
@@ -82,7 +128,7 @@ function drawSetup(s) {
   $("where").hidden = a.folders_checked;
   $("whereFolders").replaceChildren(...(a.folders_checked ? [] : folders("whereSaid")));
   $("whereDone").onclick = () => keep({folders_checked:true}, "setupDone");
-  $("soundFrom").value = a.sound_from; $("stone").value = a.waystone_tier; $("always").value = a.always_show.join(", ");
+  put("soundFrom", a.sound_from); put("stone", a.waystone_tier); put("always", a.always_show.join(", "));
   $("soundFrom").onchange = () => keep({sound_from:Number($("soundFrom").value)}, "filterSaved");
   $("stone").onchange = () => keep({waystone_tier:Number($("stone").value)}, "filterSaved");
   $("always").onchange = () => keep({always_show:$("always").value.split(",").map(x => x.trim()).filter(Boolean)}, "filterSaved");
@@ -113,8 +159,8 @@ function offerWear() {
 
 async function wear(change) {
   $("wearIt").disabled = true;
-  try { drawWorn((await api("/api/wear", {character:$("character").value, ...change})).worn); $("wear").hidden = true; await run(); }
-  catch (e) { $("worn").replaceChildren(el("p", e.message)); }
+  try { drawWorn((await api("/api/wear", {character:$("character").value, ...change})).worn); $("wear").hidden = true; await run(); say("off" in change ? "Taken off." : "Counted as worn."); }
+  catch (e) { say(e.message); $("worn").replaceChildren(el("p", e.message)); }
   $("wearIt").disabled = false;
 }
 
@@ -139,6 +185,7 @@ function filterSummary(r) {
 async function drawTrees() {
   const plan = $("plan").value, character = $("character").value;
   treesStale = false;
+  for (const id of ["passiveTree", "atlasTree"]) if (!$(id).children.length) $(id).textContent = "Loading the tree";
   const failed = (node, e) => { treesStale = true; node.replaceChildren(notice("Could not draw this tree", [e.message], true)); };
   const atlas = async body => {
     try { RoeTrees.drawAtlas($("atlasTree"), await api("/api/atlas", body), atlas); } catch (e) { failed($("atlasTree"), e); }
@@ -154,7 +201,7 @@ async function drawTrees() {
 const AGENT_TEXT = "Use the ring-of-exiles skill in this folder to help with my Path of Exile 2 build. Start by finding out what I am building.";
 
 async function copyAgent() {
-  try { await navigator.clipboard.writeText(AGENT_TEXT); $("agentDone").textContent = "Copied."; }
+  try { await navigator.clipboard.writeText(AGENT_TEXT); $("agentDone").textContent = "Copied. Paste it into your agent."; }
   catch { $("agentDone").textContent = "Could not copy. Select the text above instead."; }
 }
 
