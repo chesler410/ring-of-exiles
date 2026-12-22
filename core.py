@@ -421,7 +421,8 @@ def rank_gaps(gems, gem_points, passives, gear, scores, stats, weights):
     if passives["off_plan_count"]:
         named = ", ".join(passives["off_plan"][:4])
         upcoming = ", ".join(passives["next"][:3]) or "nothing left"
-        add("passives", f"{passives['off_plan_count']} passive points are off the plan",
+        count = passives["off_plan_count"]
+        add("passives", f"{count} passive {'point is' if count == 1 else 'points are'} off the plan",
             (f"Notables: {named}. " if named else "") + f"Next on the plan: {upcoming}",
             weights["passives"] * passives["off_plan_count"] / max(1, passives["spent"]), "respec")
     for row in gear:

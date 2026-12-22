@@ -73,6 +73,25 @@
   #passiveTree h3, #atlasTree h3, #passiveTree summary, #atlasTree summary { font-family:var(--head); }
   .roe-go, .roe-go:hover, .roe-go:active { background:none; box-shadow:none; }
 </style>
+<style>
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .picks { padding:12px 18px 16px; align-items:start; } .picks .tidy { justify-content:space-between; } .picks .tidy button, .picks label { padding:0; line-height:24px; }
+  #tabs .apart { margin-left:auto; }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px 20px; margin:0; }
+  .facts dt { font-size:14px; color:var(--dim); } .facts dd { margin:0; }
+  #asks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:0 20px; }
+  .split { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:18px 36px; } .split > * { min-width:0; }
+  @media (min-width:900px) { #all { columns:2; column-gap:36px; } } #all li { break-inside:avoid; }
+  .narrow { max-width:820px; } [aria-busy=true] { opacity:.55; } button:disabled { opacity:.6; cursor:default; }
+  @media (max-width:900px) { #tabs .apart { margin-left:0; } }
+  @media (max-width:800px) { .top > :last-child { order:-1; } }  /* one column: the list comes before the ring */
+  @media (max-width:640px) {
+    nav { position:static; } nav button { padding:6px 9px; } #sounds label { width:auto; flex:1 1 200px; }
+    .stack, .stack tbody, .stack tr { display:block; } .stack tr:first-child, .stack td:empty { display:none; }
+    .stack tr { border-bottom:1px solid var(--line); padding:8px 0; } .stack td { display:grid; grid-template-columns:104px 1fr; border:0; padding:2px 0; }
+    .stack td::before { content:attr(data-label); color:var(--dim); } .stack td:first-child { font-weight:600; }
+  }
+</style>
 </head>
 <body class="no-result">
   <header>
@@ -127,11 +146,12 @@
     <div id="whereFolders" style="display:grid;gap:12px"></div>
     <button id="whereDone" class="main" style="margin-top:16px">These are right</button> <span id="whereSaid" role="status"></span>
   </section>
-  <section class="row" style="align-items:start">
-    <div class="grow"><label>Build to follow<select id="plan"></select></label><div id="planTidy" class="tidy"></div></div>
-    <div class="grow"><label>Your character<select id="character"></select></label></div>
+  <section class="row picks">
+    <div class="grow"><div class="tidy"><label for="plan">Build to follow</label><div id="planTidy" class="tidy"></div></div><select id="plan"></select></div>
+    <div class="grow"><label for="character">Your character</label><select id="character"></select></div>
   </section>
-  <div id="message" role="status"></div>
+  <p id="say" class="sr" role="status"></p>
+  <div id="message" role="status"><p class="dim">Reading your build and your character.</p></div>
 
   <div data-tab="Check item">
   <section id="itemBox">
@@ -139,7 +159,7 @@
     <p class="dim small">Hover over an item in game, press Ctrl + C, then paste it here. Works for weapons, armour, rings, amulets, belts, and life and mana flasks.</p>
     <label>Item<textarea id="item" rows="4" spellcheck="false"></textarea></label>
     <button id="check" class="main" style="margin-top:12px">Check item</button>
-    <div id="itemDone" role="status" style="margin-top:14px"></div>
+    <div id="itemDone" style="margin-top:14px"></div>
     <div id="wear" hidden>
       <h2 style="margin-top:20px">Did you put it on?</h2>
       <div class="row"><label>Slot<select id="wearSlot"></select></label><button id="wearIt">I'm wearing this now</button></div>
@@ -150,21 +170,24 @@
   </div>
 
   <div data-tab="Overview">
-    <div id="news"></div>
-    <section id="build" hidden></section>
-    <div class="needs">
-    <section class="top">
+    <section class="top needs">
       <div><svg id="ring" viewBox="0 0 340 340" role="img"></svg><div class="legend" id="legend"></div></div>
       <div><h2>Fix these first</h2><ol id="gaps"></ol></div>
     </section>
-    <section><h2>Stats and goals</h2>
-      <div class="scroll"><table id="stats"></table></div>
-      <p class="dim small" style="margin-top:12px">Path of Building leaves flasks out of mana regen. Grey numbers are suggestions for this build. Type your own to replace one, or 0 to ignore it.</p>
-      <div class="row" id="goals"></div>
-      <div id="goalsWhy"></div>
+    <section id="build" hidden></section>
+    <div id="news"></div>
+    <section id="rest" class="needs"><h2>After that</h2><ol id="all" start="4"></ol></section>
+    <section class="needs"><h2>Stats and goals</h2>
+      <div class="split">
+        <div class="scroll"><table id="stats"></table></div>
+        <div>
+          <p class="dim small">Grey numbers are goals suggested for this build. Type your own to replace one, or 0 to ignore it. Clear the box to get the suggestion back.</p>
+          <div class="row" id="goals"></div>
+          <div id="goalsWhy"></div>
+          <p class="dim small">Path of Building leaves flasks out of mana regen.</p>
+        </div>
+      </div>
     </section>
-    <section><h2>Every gap, in order</h2><ol id="all"></ol></section>
-    </div>
   </div>
 
   <div data-tab="Shop">
@@ -172,24 +195,24 @@
       <h2>What to buy next</h2>
       <p>One ready-made search per slot, weakest first. Each button opens the official trade site with the filters filled in.</p>
       <div class="row">
-        <label>Total budget, in exalted or your chosen currency<input id="budget" type="number" min="0" placeholder="no limit"></label>
+        <label><span id="budgetUnit">Total budget, in exalted</span><input id="budget" type="number" min="0" placeholder="no limit"></label>
         <label>How picky<select id="strict"><option value="easy">Easy: 2 useful stats</option><option value="normal">Normal: 3 useful stats</option><option value="strict">Picky: 3 high stats</option></select></label>
       </div>
-      <p class="dim small" style="margin:12px 0 0">The budget is split by how much each slot is missing. It is a spending cap, not a price estimate. If a search finds nothing, make it less picky or raise the budget.</p>
+      <p class="dim small" style="margin:12px 0 0">The budget is split by how much each slot is missing. It is a spending cap, not a price estimate. If a search finds nothing, make it less picky or raise the budget. You can change the currency in the Setup tab.</p>
     </section>
-    <div id="shop" role="status"></div>
+    <div id="shop"></div>
   </div>
 
   <div data-tab="Gems"><div class="needs">
-    <section><h2>What to level</h2><div id="levels" role="status"></div></section>
+    <section><h2>What to change to match the plan</h2><div class="scroll"><table id="gems" class="stack"></table></div><p id="gemsDone" class="dim small" style="margin-top:12px"></p><p id="extra" class="dim small"></p></section>
+    <section><h2>What to level</h2><div id="levels"></div></section>
     <section><h2>What each support adds</h2>
       <p class="dim small">Damage and mana only. A 0% can still be worth it: area, freezing, duration, extra casts and one skill setting off another are not counted.</p>
-      <div class="scroll"><table id="supports"></table></div></section>
-    <section><h2>Gems against the plan</h2><div class="scroll"><table id="gems"></table></div><p id="extra" class="dim small"></p></section>
+      <div class="scroll narrow"><table id="supports"></table></div></section>
   </div></div>
 
   <div data-tab="Build"><div class="needs">
-    <section><h2>Gear</h2><div class="scroll"><table id="gear"></table></div></section>
+    <section><h2>Gear</h2><div class="scroll"><table id="gear" class="stack"></table></div></section>
     <section><h2>Passives</h2><div id="passives"></div></section>
   </div></div>
 
@@ -202,15 +225,7 @@
     <p class="dim small">A filter cannot read an unidentified item, so identify it, then use the Check item tab. Prices move and so does your gear, so make it again every day or two.</p>
     <div class="row"><label class="grow">Start from<select id="filter"></select></label><button id="make" class="main">Make filter</button></div><div id="filterTidy" class="tidy"></div>
     <div id="filterDone" role="status" style="margin-top:12px"></div>
-    <h2 style="margin-top:20px">Play on more than one PC?</h2>
-    <p>This filter is a file on this PC only. To have it everywhere you sign in, put it on your Path of Exile account:</p>
-    <ol>
-      <li><button id="copyFilter">Copy the filter</button> <span id="copyDone" role="status"></span></li>
-      <li>Open <a href="https://pathofexile2.com/my-account/item-filters/create" target="_blank" rel="noopener noreferrer">Create Item Filter</a> on the Path of Exile 2 site, or edit the one you made before under My Filters. Name it, paste into the big box, then press Submit.</li>
-      <li>On the other PC, pick it under Item Filter in the game's options. Restart the game if it is not listed.</li>
-    </ol>
-    <p class="dim small">Do this again each time you make the filter. The game's own sounds play on a PC without the sound files.</p>
-    <h2 style="margin-top:20px">What it does</h2>
+    <h2 style="margin-top:20px">What to show and when to make a sound</h2>
     <div class="row">
       <label>Sound from, in exalted<input id="soundFrom" type="number" min="1"></label>
       <label>Waystones from tier<input id="stone" type="number" min="1" max="16"></label>
@@ -220,13 +235,21 @@
     <div id="sounds"></div>
     <p class="dim small">Sound files go beside your filters when you make the filter. One you put there yourself is never replaced. These settings count the next time you make the filter.</p>
     <p id="filterSaved" role="status"></p>
+    <h2 style="margin-top:20px">Play on more than one PC?</h2>
+    <p>This filter is a file on this PC only. To have it everywhere you sign in, put it on your Path of Exile account:</p>
+    <ol>
+      <li><button id="copyFilter">Copy the filter</button> <span id="copyDone" role="status"></span></li>
+      <li>Open <a href="https://pathofexile2.com/my-account/item-filters/create" target="_blank" rel="noopener noreferrer">Create Item Filter</a> on the Path of Exile 2 site, or edit the one you made before under My Filters. Name it, paste into the big box, then press Submit.</li>
+      <li>On the other PC, pick it under Item Filter in the game's options. Restart the game if it is not listed.</li>
+    </ol>
+    <p class="dim small">Do this again each time you make the filter. The game's own sounds play on a PC without the sound files.</p>
   </section>
 
   <div data-tab="Trees">
-    <section><h2>Passive tree</h2><div id="passiveTree" role="status"></div></section>
+    <section><h2>Passive tree</h2><div id="passiveTree"></div></section>
     <section><h2>Atlas tree</h2>
       <p class="dim small">The game does not share your atlas, so tick what you have. Pick the notables you want, and it finds the shortest way there.</p>
-      <div id="atlasTree" role="status"></div></section>
+      <div id="atlasTree"></div></section>
   </div>
 
   <section data-tab="Add build"><h2>Add a build or character</h2>
@@ -243,9 +266,10 @@
   </section>
 
   <section data-tab="Prices"><h2>Prices</h2>
-    <p class="dim small" id="priceInfo">Loading</p>
-    <label>Search<input id="search" type="search" style="display:block"></label>
-    <div class="scroll"><table id="prices"></table></div>
+    <p class="dim small" id="priceInfo" role="status">Loading prices</p>
+    <label>Search for an item<input id="search" type="search" style="display:block;width:320px"></label>
+    <p id="priceCount" class="dim small" role="status" style="margin:8px 0"></p>
+    <div class="scroll narrow"><table id="prices"></table></div>
     <p class="dim small" style="margin-top:12px">Rare gear has no public price feed. Check those in game with Ctrl + D in Exiled Exchange 2.</p>
   </section>
 
@@ -290,17 +314,18 @@ const color = s => s == null ? "var(--line)" : s >= 80 ? "var(--good)" : s >= 50
 const show = s => s == null ? "no data" : s + "%";
 
 async function api(path, body) {
-  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {})
+    .catch(() => { throw new Error("Ring of Exiles is not answering. Check that its window is still open, or start it again."); });
   const out = await r.json();
   if (out.error === "Bad request") throw new Error("The running copy of Ring of Exiles is older than this page. Double-click Ring of Exiles.cmd to replace it, then press Refresh.");
   if (!r.ok) throw new Error(out.error);
   return out;
 }
 function table(node, heads, rows) {
-  const top = el("tr"); heads.forEach(h => top.append(el("th", h)));
+  const top = el("tr"); heads.forEach(h => { const th = el("th", h); th.scope = "col"; top.append(th); });
   node.replaceChildren(top, ...rows.map(cells => {
     const tr = el("tr");
-    cells.forEach(c => { const td = el("td", typeof c === "object" ? c.text : c, "num".repeat(typeof c === "object")); if (c.color) td.style.color = c.color; tr.append(td); });
+    cells.forEach((c, i) => { const td = el("td", typeof c === "object" ? c.text : c, "num".repeat(typeof c === "object")); td.dataset.label = heads[i]; if (c.color) td.style.color = c.color; tr.append(td); });
     return tr;
   }));
 }
@@ -342,20 +367,27 @@ function fixLink(cost) { const [text, tab] = COST[cost]; const a = el("a", text,
 function gapItem(g) { const li = el("li"); const b = el("b", g.title); li.append(b, fixLink(g.cost), el("div", g.detail, "dim")); return li; }
 
 function draw(r) {
+  const n = v => Math.round(v).toLocaleString();
   document.body.classList.remove("no-result"); $("message").replaceChildren(); $("news").replaceChildren();
   drawRing(r.scores); drawBuild(r.build); drawGoals(r.build.goals); drawWorn(r.worn);
   $("gaps").replaceChildren(...(r.gaps.length ? r.gaps.slice(0, 3).map(gapItem) : [el("li", "Nothing. You match the plan.")]));
-  $("all").replaceChildren(...r.gaps.map(gapItem));
+  $("all").replaceChildren(...r.gaps.slice(3).map(gapItem)); $("rest").hidden = r.gaps.length < 4;
   table($("gear"), ["Slot", "Match", "You have", "Plan wants", "Missing or low"], r.gear.map(g =>
     [g.label, {text:show(g.score), color:color(g.score)}, g.have || "empty", g.want, [...g.missing, ...g.low].join("; ") || "nothing"]));
-  table($("gems"), ["Skill", "Have it", "Add", "Upgrade to", "Not in the plan"], r.gems.map(g =>
-    [g.name, g.have ? "yes" : "no", g.missing.join(", "), g.upgrade.join(", "), g.extra.join(", ")]));
+  const add = g => [...(g.have ? [] : ["the skill itself"]), ...g.missing], work = r.gems.filter(g => add(g).length || g.upgrade.length || g.extra.length), right = r.gems.filter(g => !work.includes(g));
+  if (work.length) table($("gems"), ["Skill", "Add", "Upgrade to", "Not in the plan"], work.map(g => [g.name, add(g).join(", "), g.upgrade.join(", "), g.extra.join(", ")]));
+  else $("gems").replaceChildren();
+  $("gemsDone").textContent = work.length ? right.length ? "Already right: " + right.map(g => g.name).join(", ") + "." : "" : "Nothing. Your gems match the plan.";
   $("extra").textContent = r.extra_skills.length ? "Skills you use that the plan does not: " + r.extra_skills.join(", ") : "";
   const p = r.passives;
   $("passives").replaceChildren(el("p", `${p.on_plan} of your ${p.spent} points are on the plan. The plan has ${p.planned}.`),
     el("p", "Next notables: " + (p.next.join(", ") || "none left")), el("p", "Notables off the plan: " + (p.off_plan.join(", ") || "none")));
+  const trees = el("a", "See your next points in order", "tag"); trees.href = "#Trees"; trees.style.marginLeft = 0; $("passives").append(trees);
   if (r.unmapped) $("passives").append(el("p", `${r.unmapped} points in your file are not in the current tree, so they were skipped.`, "dim"));
-  table($("stats"), ["Stat", "You", "Goal"], r.stats.map(s => [s.name, {text:Math.round(s.have), color:color(100 * s.have / s.goal)}, {text:Math.round(s.goal)}]));
+  table($("stats"), ["Stat", "You", "Goal", "Still to go"], r.stats.map(s => {
+    const unit = /resistance/i.test(s.name) ? "%" : "", left = Math.round(s.goal) - Math.round(s.have);
+    return [s.name, {text:n(s.have) + unit, color:color(100 * s.have / s.goal)}, {text:n(s.goal) + unit}, {text:left > 0 ? n(left) + unit : "done"}];
+  }));
   if (r.warnings?.length) $("message").append(notice("Check your Path of Building save first", r.warnings, true));
   if (r.worse.length) $("message").append(notice("Needs attention: your last save got worse", r.worse.map(w => `${w.name}: ${w.before}% to ${w.after}%`), true));
   if (r.better.length) $("news").append(notice("Better since your last save", r.better.map(w => `${w.name}: ${w.before}% to ${w.after}%`)));
@@ -365,12 +397,15 @@ function draw(r) {
     $("message").append(notice("The build you follow has changed", lines, false, b));
   }
 }
+let turn = 0;  // Only the newest request may draw, so a slow answer cannot replace a later choice.
 async function run(accept) {
+  const mine = ++turn;
   const plan = $("plan").value, character = $("character").value;
   if (!plan || !character) {
     document.body.classList.add("no-result");
-    $("message").replaceChildren(notice(plan ? "Add your character" : "Add a build to follow", ["Open the Add build tab for the steps. If something you have is not listed, check the folders in the Setup tab.",
-      "Want company? Connect your preferred AI agent in the Setup tab, and it can walk you through all of this."]));
+    const how = el("a", "See how to add one", "go"); how.href = "#" + encodeURIComponent("Add build");
+    $("message").replaceChildren(notice(plan ? "Add your character" : "Add a build to follow", ["The Add build tab has the steps. If something you have is not listed, check the folders in the Setup tab.",
+      "Want company? Connect your preferred AI agent in the Setup tab, and it can walk you through all of this."], false, how));
     $("build").hidden = true;
     if (plan || character) try { drawBuild(await api("/api/assess", {plan, character})); } catch { /* the notice above is enough */ }
     return;
@@ -378,13 +413,17 @@ async function run(accept) {
   const before = stamp && stamp.character === character && stamp.plan === plan ? stamp.modified : null;
   try {
     const r = await api("/api/analyze", {plan, character, goals, accept_plan: !!accept});
-    draw(r); shopStale = gemsStale = treesStale = true; if (tab === "Trees") drawTrees(); if (tab === "Shop") drawShop(); if (tab === "Gems") drawGems();
+    if (mine !== turn) return;
+    keepPlace(() => draw(r)); if (before && before !== r.modified) say("Your character was saved again, so this page is up to date with it.");
+    shopStale = gemsStale = treesStale = true; if (tab === "Trees") drawTrees(); if (tab === "Shop") drawShop(); if (tab === "Gems") drawGems();
     if (before && before !== r.modified && r.worse.length) ding();
     stamp = {plan, character, modified: r.modified};
-  } catch (e) { document.body.classList.add("no-result"); $("message").replaceChildren(notice("That did not work", [e.message], true)); }
+  } catch (e) { if (mine !== turn) return; document.body.classList.add("no-result"); $("message").replaceChildren(notice("That did not work", [e.message], true)); }
 }
 function fill(select, items, label, keep) {
-  const old = keep || select.value;
+  const old = keep || select.value, now = JSON.stringify(items.map(i => [i.id, label(i), !!i.error]));
+  if (select.dataset.now === now && old === select.value) return;  // an open list stays open
+  select.dataset.now = now;
   select.replaceChildren(...items.map(i => { const o = el("option", label(i)); o.value = i.id; o.disabled = !!i.error; return o; }));
   if (items.some(i => i.id === old && !i.error)) select.value = old;
 }
@@ -396,8 +435,8 @@ function drawTidy(kind, shown, hidden) {
     catch (e) { $("message").replaceChildren(notice("Could not change the list", [e.message], true)); }
   }; return b; };
   const pick = shown.find(x => x.id === $(kind).value);
-  $(kind + "Tidy").replaceChildren(...[pick && shown.length > 1 && !pick.in_use && put("Hide this one", {hide:[pick.id]}),
-    hidden.length && put(`Show ${hidden.length} hidden`, {show:hidden.map(x => x.id)})].filter(Boolean));
+  keepPlace(() => $(kind + "Tidy").replaceChildren(...[pick && shown.length > 1 && !pick.in_use && put("Hide this one", {hide:[pick.id]}),
+    hidden.length && put(`Show ${hidden.length} hidden`, {show:hidden.map(x => x.id)})].filter(Boolean)));
 }
 function drawTidies() { if (state.hidden) { drawTidy("plan", state.plans, state.hidden.plan); drawTidy("filter", state.filters, state.hidden.filter); } }
 function defaultGoals() { goals = {}; }
@@ -413,50 +452,56 @@ async function refresh(choose) {
   $("fresh").textContent = `Character saved ${when(state.characters)}. Build synced ${when(state.plans)}. Checked ${new Date().toLocaleTimeString()}.`;
   if (first) { if (s.goals && s.plan === $("plan").value) goals = s.goals; else defaultGoals(); }
 }
+const DRAFTS = ["item", "text", "name", "search"];
+let lost = false;
 async function watch() {
   try {
-    const old = JSON.stringify([state.plans, state.characters]), started = state.started;
+    const old = JSON.stringify([state?.plans, state?.characters]), started = state?.started;
     await refresh();
-    if (state.started !== started) {  // Ring of Exiles was restarted: load its current page, keep the pasted item
-      sessionStorage.setItem("item", $("item").value);
+    if (state.started !== started) {  // Ring of Exiles was restarted: load its current page, keep what was typed
+      for (const id of DRAFTS) sessionStorage.setItem(id, $(id).value);
       return location.reload();
     }
-    if (JSON.stringify([state.plans, state.characters]) !== old) await run();
-  } catch (e) { $("message").replaceChildren(notice("Lost the connection", ["Start Ring of Exiles again. This page reconnects by itself."], true)); }
+    if (JSON.stringify([state.plans, state.characters]) !== old || lost) { lost = false; await run(); }
+  } catch (e) { if (!lost) $("message").replaceChildren(notice("Lost the connection", ["Start Ring of Exiles again. This page reconnects by itself."], true)); lost = true; }
   setTimeout(watch, 8000);
 }
 function drawPrices() {
   const q = $("search").value.toLowerCase(), ex = prices.rates.exalted;
-  const rows = prices.rows.filter(r => r.name.toLowerCase().includes(q)).sort((a, b) => b.divine - a.divine).slice(0, 60);
+  const all = prices.rows.filter(r => r.name.toLowerCase().includes(q)), rows = all.sort((a, b) => b.divine - a.divine).slice(0, 60);
+  $("priceCount").textContent = !all.length ? "No item with that name has a price." : all.length > rows.length ? `The ${rows.length} most valuable of ${all.length.toLocaleString()}. Search to find the others.` : `${all.length} found.`;
   const n = v => v >= 100 ? Math.round(v).toLocaleString() : Number(v.toPrecision(2)).toString();
-  table($("prices"), ["Item", "Exalted", "Divine", "7 day change"], rows.map(r => [r.name, {text:n(r.divine * ex)}, {text:n(r.divine)}, {text:r.change == null ? "" : Math.round(r.change) + "%"}]));
+  table($("prices"), ["Item", "Worth in exalted", "Worth in divine", "Change in 7 days"], rows.map(r => [r.name, {text:n(r.divine * ex)}, {text:n(r.divine)}, {text:r.change == null ? "" : (r.change >= .5 ? "+" : "") + Math.round(r.change) + "%"}]));
 }
-$("plan").onchange = () => { drawTidies(); defaultGoals(); run(); };
+// A verdict belongs to the build and character it was made for.
+const forgetItem = () => { $("itemDone").replaceChildren(); $("wear").hidden = true; };
+$("plan").onchange = () => { forgetItem(); drawTidies(); defaultGoals(); run(); };
 $("filter").onchange = drawTidies;
-$("character").onchange = () => run();
+$("character").onchange = () => { forgetItem(); run(); };
 $("sound").onclick = () => {
   sound = sound ? (sound.close(), null) : new AudioContext();
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();
 };
-$("make").onclick = async () => {
+$("make").onclick = () => busy($("make"), "Making", async () => {
   try {
     const r = await api("/api/filter", {plan:$("plan").value, character:$("character").value, filter:$("filter").value, goals});
     $("filterDone").replaceChildren(...filterSummary(r));
   } catch (e) { $("filterDone").textContent = e.message; }
-};
+});
 $("copyFilter").onclick = async () => {
+  $("copyDone").textContent = "";
   try { await navigator.clipboard.writeText((await api("/api/filter-text", {})).text); $("copyDone").textContent = "Copied."; }
   catch (e) { $("copyDone").textContent = e.message; }
 };
 $("file").onchange = async () => { const f = $("file").files[0]; if (f) { $("text").value = await f.text(); if (!$("name").value) $("name").value = f.name.replace(/\.\w+$/, ""); } };
-$("import").onclick = async () => {
-  const role = $("role").value;
+$("import").onclick = () => busy($("import"), "Adding", async () => {
+  const role = $("role").value; $("importDone").textContent = "";
   try {
     const r = await api("/api/import", {role, text:$("text").value, name:$("name").value});
     await refresh({[role]: r.id}); if (role === "plan") defaultGoals();
-    $("text").value = $("name").value = $("file").value = ""; $("importDone").textContent = "Added."; run();
+    $("text").value = $("name").value = $("file").value = ""; $("importDone").textContent = "Added, and picked in the list above."; forgetItem(); run();
   } catch (e) { $("importDone").textContent = e.message; }
-};
+});
 const NAMES = {Life:"Life", EnergyShield:"Energy shield", Mana:"Mana", ManaRegenRecovery:"Mana regen per second", Spirit:"Spirit",
   FireResist:"Fire resistance", ColdResist:"Cold resistance", LightningResist:"Lightning resistance", ChaosResist:"Chaos resistance"};
 const ELEMENTS = ["FireResist", "ColdResist", "LightningResist"];
@@ -465,7 +510,7 @@ function drawItem(r) {
   const out = [el("h2", r.name)], fmt = (v, none = "does not run out") => v === Infinity ? none : Math.abs(v) < 100 ? String(Math.round(v * 10) / 10) : Math.round(v).toLocaleString();
   if (r.level > r.character) out.push(el("p", `Needs level ${r.level}. You are ${r.character}.`));
   if (r.unread.length) out.push(el("p", "Path of Building could not count: " + r.unread.join("; ")));
-  const put = (heads, cells) => { const box = el("div", null, "scroll"), t = el("table"); table(t, heads, cells); box.append(t); box.style.marginBottom = "18px"; out.push(box); };
+  const put = (heads, cells) => { const box = el("div", null, "scroll" + (heads.length < 4 ? " narrow" : "")), t = el("table"); table(t, heads, cells); box.append(t); box.style.marginBottom = "18px"; out.push(box); };
   for (const s of r.slots) {
     const rows = [], v = s.verdict, call = el("p", CALLS[v.call][0]);
     call.style.cssText = `font:600 18px Georgia,serif; margin-bottom:4px; color:${CALLS[v.call][1]}`;
@@ -504,20 +549,28 @@ function drawItem(r) {
   if (r.similar) out.push(searchLink(r.similar, "Find similar on the trade site"));
   if (!r.slots.length) out.push(el("p", "This box cannot compare that kind of item yet."));
   $("itemDone").replaceChildren(...out);
+  say([`${r.name}.`, ...r.slots.map(s => `${s.slot}: ${CALLS[s.verdict.call][0]}`)].join(" "));
 }
-$("check").onclick = async () => {
-  $("check").disabled = true; $("itemDone").textContent = "Calculating";
+$("check").onclick = () => busy($("check"), "Checking", async () => {
+  $("itemDone").textContent = "Calculating"; $("wear").hidden = true; say("Calculating");
   try { drawItem(await api("/api/item", {plan:$("plan").value, character:$("character").value, item:$("item").value})); offerWear(); }
-  catch (e) { $("itemDone").textContent = e.message; }
-  $("check").disabled = false;
-};
+  catch (e) { $("itemDone").textContent = e.message; say(e.message); }
+});
 $("search").oninput = () => prices && drawPrices();
 function searchLink(url, text) { const a = el("a", text, "go"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; }
 let tab, shopStale = true, gemsStale = true, treesStale = true;
 const TABS = ["Overview", "Check item", "Shop", "Gems", "Build", "Trees", "Loot filter", "Prices", "Add build", "Setup", "Credits"];
+const MANAGE = 8;  // The tabs from here on are for setting up, so they stand apart from the daily ones.
+const slug = name => name.toLowerCase().replaceAll(" ", "-");
+const hashTab = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
 function openTab(name) {
+  const last = tab, left = document.activeElement?.closest("[data-tab]"), head = document.querySelector("header");
   tab = TABS.includes(name) ? name : TABS[0];
   document.querySelectorAll("[data-tab]").forEach(p => p.hidden = p.dataset.tab !== tab);
+  if (last && last !== tab) {  // Start the new tab at its top, and do not leave the keyboard on something now hidden.
+    scrollTo(0, Math.min(scrollY, head.getBoundingClientRect().bottom + scrollY));
+    if (left?.hidden) $("tab-" + slug(tab)).focus({preventScroll:true});
+  }
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.textContent === tab); b.tabIndex = b.textContent === tab ? 0 : -1; }
   if (tab === "Prices") loadPrices();
   if (tab === "Shop" && shopStale) drawShop();
@@ -527,72 +580,88 @@ function openTab(name) {
   if (tab === "Credits") loadCredits();
 }
 $("agentText").textContent = AGENT_TEXT; $("agentCopy").onclick = copyAgent;
-$("tabs").append(...TABS.map(name => { const b = el("button", name); b.setAttribute("role", "tab"); b.onclick = () => location.hash = encodeURIComponent(name); return b; }));
+$("tabs").append(...TABS.map((name, i) => {
+  const b = el("button", name, i === MANAGE ? "apart" : ""), panel = document.querySelector(`[data-tab="${name}"]`);
+  b.setAttribute("role", "tab"); b.id = "tab-" + slug(name); panel.id = "panel-" + slug(name); b.setAttribute("aria-controls", panel.id);
+  panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", b.id);
+  b.onclick = () => location.hash = encodeURIComponent(name); return b; }));
 $("tabs").onkeydown = e => {
-  const step = {ArrowRight:1, ArrowLeft:-1}[e.key]; if (!step) return;
-  const next = $("tabs").children[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]; next.click(); next.focus();
+  const all = [...$("tabs").children], at = all.indexOf(document.activeElement);
+  const to = {ArrowRight:at + 1, ArrowLeft:at - 1, Home:0, End:-1}[e.key]; if (to == null || e.ctrlKey || e.altKey || e.metaKey) return;
+  const next = all.at(to % all.length); e.preventDefault(); next.click(); next.focus();
 };
 loadSetup();
-addEventListener("hashchange", () => openTab(decodeURIComponent(location.hash.slice(1))));
+addEventListener("hashchange", () => openTab(hashTab()));
 for (const id of ["budget", "strict"]) {
   $(id).value = localStorage.getItem(id) ?? (id === "strict" ? "normal" : "");
   $(id).onchange = () => { localStorage.setItem(id, $(id).value); drawShop(); };
 }
+let shopTurn = 0;
 async function drawShop() {
   const plan = $("plan").value, character = $("character").value;
   if (!plan || !character) return;
-  shopStale = false;
+  const mine = ++shopTurn;
+  shopStale = false; $("shop").setAttribute("aria-busy", true);
+  if (!$("shop").children.length) $("shop").append(el("p", "Making the list", "dim"));
   try {
+    if (!setupInfo) await loadSetup();
     const r = await api("/api/shop", {plan, character, goals, budget:$("budget").value, strict:$("strict").value});
-    $("shop").replaceChildren(...(r.rows.length ? r.rows.map(s => {
+    if (mine !== shopTurn) return;
+    keepPlace(() => $("shop").replaceChildren(...(r.rows.length ? r.rows.map(s => {
       const box = el("section", null, "buy"), info = el("div");
-      info.append(el("h2", s.slot), el("p", `Replaces ${s.have || "an empty slot"}, ${s.score}% of the ideal item.` + (s.budget ? ` Up to ${s.budget} exalted.` : "")));
+      info.append(el("h2", s.slot), el("p", `Replaces ${s.have || "an empty slot"}, ${s.score}% of the ideal item.` + (s.budget ? ` Up to ${s.budget} ${budgetUnit()}.` : "")));
       if (s.must.length) info.append(el("p", "Must have: " + s.must.join(", ")));
-      info.append(el("p", `And at least ${s.count} of: ` + s.some.join("; "), "dim"));
-      box.append(info, searchLink(s.url, "Search trade site")); return box;
-    }) : [el("p", "Nothing to shop for. Your gear matches the plan.")]));
-  } catch (e) { shopStale = true; $("shop").replaceChildren(notice("Could not make the list", [e.message], true)); }
+      info.append(el("p", `${s.must.length ? "And at least" : "At least"} ${s.count} of: ` + s.some.join("; "), "dim"));
+      const go = searchLink(s.url, "Search trade site"); go.setAttribute("aria-label", `Search trade site: ${s.slot}`);
+      box.append(info, go); return box;
+    }) : [el("p", "Nothing to shop for. Your gear matches the plan.")])));
+    if (tab === "Shop") say(r.rows.length === 1 ? "1 search is ready." : `${r.rows.length} searches are ready.`);
+  } catch (e) { if (mine !== shopTurn) return; shopStale = true; say(e.message); $("shop").replaceChildren(notice("Could not make the list", [e.message], true)); }
+  $("shop").removeAttribute("aria-busy");
 }
 const ADVICE = {level:["Level it now", "var(--good)"], choice:["Your choice", "var(--mid)"], low:["Low priority", "var(--dim)"], wait:["Nothing to do yet", "var(--dim)"]};
 async function drawGems() {
   const character = $("character").value; if (!character) return;
-  gemsStale = false;
-  if (!$("levels").children.length) $("levels").textContent = "Calculating, about 10 seconds";
+  gemsStale = false; $("levels").setAttribute("aria-busy", true);
+  if (!$("levels").children.length) { $("levels").textContent = "Calculating, about 10 seconds"; say("Calculating, about 10 seconds"); }
   try {
-    const r = await api("/api/gems", {character}), t = el("table"), box = el("div", null, "scroll"), pct = v => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
+    const r = await api("/api/gems", {character}); if (character !== $("character").value) return;
+    const t = el("table", null, "stack"), box = el("div", null, "scroll"), pct = v => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
     table(t, ["Skill", "Level", "Advice", "Damage", "Why"], r.rows.map(g => {
       const why = [...g.gains, ...g.lines.map(x => `Now "${x.before}", after "${x.after}"`)].map(x => x[0].toUpperCase() + x.slice(1)).join(". ");
-      const role = g.name === r.strongest ? "strongest" : g.share >= .01 ? `${Math.round(g.share * 100)}% of ${r.strongest}` : g.helps ? `adds ${Math.round(g.helps * 100)}% to ${r.strongest}` : "support skill";
+      const role = g.share > 0 && g.name === r.strongest ? "strongest" : g.share >= .01 ? `${Math.round(g.share * 100)}% of ${r.strongest}` : g.helps ? `adds ${Math.round(g.helps * 100)}% to ${r.strongest}` : "support skill";
       return [g.name + (g.from_item ? " (from your staff)" : ""), {text:g.top > g.level ? `${g.level} to ${g.top}` : String(g.level)},
         {text:ADVICE[g.call][0], color:ADVICE[g.call][1]}, role, [why && why + ".", g.next].filter(Boolean).join(" ") || "Nothing found."];
     }));
     box.append(t);
-    $("levels").replaceChildren(el("p", `${r.strongest} is your strongest skill in Path of Building. Each skill is counted alone, cast without a break, so combos such as breaking a Frost Wall are not included. A level means the highest one you can use right now.`, "dim small"), box);
-    table($("supports"), ["Skill", "Support", "Damage", "Mana per second"], r.rows.flatMap(g => g.supports.map(s => {
+    const now = r.rows.filter(g => g.call === "level").map(g => g.name), later = [...new Set(r.rows.map(g => g.next))];
+    const short = now.length ? `Level now: ${[...new Set(now)].join(", ")}.` : "Nothing you must level right now." + (later.length === 1 && later[0] ? ` ${later[0]}` : "");
+    if (tab === "Gems") say(short);
+    $("levels").replaceChildren(el("p", short), el("p", `${r.strongest} is your strongest skill in Path of Building. Each skill is counted alone, cast without a break, so combos such as breaking a Frost Wall are not included. A level means the highest one you can use right now.`, "dim small"), box);
+    table($("supports"), ["Skill", "Support", "Damage", "Mana per second"], r.rows.flatMap(g => g.supports.map((s, i) => {
       const d = Math.abs(s.own) >= .005 ? pct(s.own) : Math.abs(s.best) >= .005 ? `${pct(s.best)} ${r.strongest}` : "0%";
-      return [g.name, s.name, {text:d, color:d[0] === "+" ? "var(--good)" : d[0] === "-" ? "var(--bad)" : ""}, {text:pct(s.mana)}];
+      return [i ? {text:g.name, color:"var(--dim)"} : g.name, s.name, {text:d, color:d[0] === "+" ? "var(--good)" : d[0] === "-" ? "var(--bad)" : ""}, {text:pct(s.mana)}];
     })));
-  } catch (e) { gemsStale = true; $("levels").replaceChildren(notice("Could not check your gems", [e.message], true)); }
+  } catch (e) { if (character !== $("character").value) return; gemsStale = true; say(e.message); $("levels").replaceChildren(notice("Could not check your gems", [e.message], true)); }
+  $("levels").removeAttribute("aria-busy");
 }
-$("refresh").onclick = async () => {
-  $("refresh").disabled = true;
-  try { await refresh(); prices = null; if (tab === "Prices") loadPrices(); await run(); }
+$("refresh").onclick = () => busy($("refresh"), null, async () => {
+  try { await refresh(); prices = null; if (tab === "Prices") loadPrices(); await run(); say("Checked again."); }
   catch (e) { $("message").replaceChildren(notice("Could not refresh", [e.message], true)); }
-  $("refresh").disabled = false;
-};
+});
 async function loadPrices() {
-  if (prices) return;
+  if (prices && Date.now() / 1000 - prices.fetched < 3600) return;  // they change hourly, and this page can stay open all day
   try {
     prices = await api("/api/prices");
-    $("priceInfo").textContent = `${prices.league}, from poe.ninja, ${new Date(prices.fetched * 1000).toLocaleTimeString()}. 1 divine is ${Math.round(prices.rates.exalted)} exalted.`;
+    $("priceInfo").textContent = `${prices.league}, from poe.ninja, checked ${new Date(prices.fetched * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}. 1 divine is ${Math.round(prices.rates.exalted)} exalted.`;
     drawPrices();
   } catch (e) { $("priceInfo").textContent = e.message; }
 };
 // Tells the server this tab closed, so the next start knows to open a new one.
 addEventListener("pagehide", () => fetch("/api/closed", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", keepalive:true}));
-$("item").value = sessionStorage.getItem("item") ?? $("item").value; sessionStorage.removeItem("item");
-openTab(decodeURIComponent(location.hash.slice(1)));
-refresh().then(() => run()).then(() => setTimeout(watch, 8000)).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true)));
+for (const id of DRAFTS) { $(id).value = sessionStorage.getItem(id) ?? $(id).value; sessionStorage.removeItem(id); }
+openTab(hashTab());
+refresh().then(() => run()).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true))).finally(() => setTimeout(watch, 8000));
 </script>
 </body>
 </html>
