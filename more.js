@@ -194,6 +194,10 @@ async function drawTrees() {
     try { RoeTrees.drawPassive($("passiveTree"), await api("/api/tree", {plan, character})); } catch (e) { failed($("passiveTree"), e); }
   } else $("passiveTree").textContent = "Add a build and a character first.";
   await atlas({});
+  const masters = async body => {
+    try { RoeTrees.drawMasters($("atlasMasters"), await api("/api/masters", body), masters); } catch (e) { failed($("atlasMasters"), e); }
+  };
+  await masters({});
 }
 
 // ---------------------------------------------------------------- agent and credits

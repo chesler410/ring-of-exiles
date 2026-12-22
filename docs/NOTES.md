@@ -12,6 +12,7 @@
 | `loot.py` | Writes the filter |
 | `shop.py` | Writes trade site searches |
 | `trees.py`, `trees.js` | Passive and atlas trees |
+| `masters.py` | The atlas masters, typed in by hand because the game data tables do not list them |
 | `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
 | `index.html`, `more.js` | The page |
 | `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |

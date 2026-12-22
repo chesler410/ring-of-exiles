@@ -11,7 +11,7 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 - **Ranks what to fix first** across gems, passives, gear, resistances, mana and Spirit.
 - **Is this item better?** Copy an item in game, paste it, and Path of Building 2 does the sums. Put it on, press one button, and everything counts it.
 - **Gems:** what to level, and what each support really adds.
-- **Trees:** your next passive points in order, and the shortest way to the atlas points you want. Each atlas tree can say which guide or plan it follows.
+- **Trees:** your next passive points in order, and the shortest way to the atlas points you want. Each atlas tree can say which guide or plan it follows. The atlas masters are there too.
 - **Shop:** trade site searches for your weakest slots, in the currency you choose.
 - **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
 

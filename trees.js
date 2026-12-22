@@ -40,7 +40,10 @@ const LOOK = `
 .roe-follow { border-left:3px solid var(--tint); padding:1px 0 1px 12px; margin:0 0 14px; font-size:15px; } .roe-follow p { margin:0; } .roe-follow .roe-note { margin-top:6px; } .roe-follow a, .roe-follow b { color:var(--tint); font-weight:600; }
 .roe-list details { margin-top:18px; } .roe-list summary { cursor:pointer; font:600 18px/1.3 var(--head); color:var(--text); } .roe-list summary:hover { color:var(--tint); } .roe-list details > p { margin-top:6px; }
 .roe-pick label { margin-top:8px; } .roe-pick input:not([type=checkbox]) { width:100%; margin:4px 0; } .roe-pick button { margin-top:6px; } .roe-pick li button { margin-top:0; }
-@media (max-width:900px) { .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; padding:0; } .roe-map canvas { height:60vh; } }`;
+.roe-masters { --tint:var(--accent); } .roe-row { border:0; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; } .roe-row legend { font:600 18px/1.3 var(--head); padding:0; margin-bottom:6px; }
+.roe-card { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; } .roe-card p { margin:4px 0 0; } .roe-card .roe-bar { margin:auto 0 0; padding-top:10px; }
+.roe-card.planned { border-color:var(--tint); } .roe-card.taken { border-color:var(--tint); box-shadow:inset 4px 0 0 var(--tint); }
+@media (max-width:900px) { .roe-row { grid-template-columns:minmax(0,1fr); } .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; padding:0; } .roe-map canvas { height:60vh; } }`;
 
 // Each atlas tree has its own light and its own sign, so they do not only differ by colour. Anything unknown gets the first one.
 const STAR = {tint: "var(--accent)", sign: "M12 2 14.5 9.5 22 12 14.5 14.5 12 22 9.5 14.5 2 12 9.5 9.5Z"};
@@ -758,5 +761,44 @@ function drawAtlas(node, view, onChange) {
   swap(node, list, keep, bar, top, grid);
 }
 
-window.RoeTrees = {drawPassive, drawAtlas};
+// The atlas masters: a button for each, and one planned and one taken passive in each row.
+function drawMasters(node, view, onChange) {
+  const keep = start(node, "masters"), who = view.masters.find(m => m.name === (keep.who || view.active)) || view.masters[0], on = who.name === view.active;
+  const box = el("div", null, "roe-masters roe-list"), bar = el("div", null, "roe-bar"), using = el("div", null, "roe-bar");
+  box.style.maxHeight = "none";
+  for (const m of view.masters) {
+    const b = button(m.name + (m.name === view.active ? " (active)" : ""), () => { keep.who = m.name; drawMasters(node, view, onChange); }, `master-${m.name}`);
+    b.setAttribute("aria-pressed", m === who);
+    bar.append(b);
+  }
+  const use = button(on ? "Active in game" : `Make ${who.name} active`, () => { keep.who = who.name; onChange({active: on ? "" : who.name}); }, "active");
+  use.setAttribute("aria-pressed", on);
+  using.append(use);
+  box.append(bar, el("p", who.about), using);
+  who.rows.forEach((row, i) => {
+    const set = el("fieldset", null, "roe-row");
+    set.append(el("legend", `Row ${i + 1}`));
+    for (const p of row) {
+      const card = el("div", null, "roe-card" + (p.planned ? " planned" : "") + (p.taken ? " taken" : "")), tags = el("div"), marks = el("div", null, "roe-bar");
+      tags.append(...p.harder.map(h => el("span", `! ${h}`, "roe-tag warn")));
+      for (const [mark, word] of [["planned", "Plan"], ["taken", "Taken"]]) {
+        const b = button(word, () => { keep.who = who.name; onChange({master: who.name, passive: p.name, mark}); }, `${mark}-${p.name}`);
+        b.setAttribute("aria-pressed", p[mark]);
+        b.setAttribute("aria-label", `${word}: ${p.name}`);
+        marks.append(b);
+      }
+      card.append(el("b", p.name), el("p", p.effect), tags, marks);
+      set.append(card);
+    }
+    box.append(set);
+  });
+  const from = el("p", "Names come from ", "dim small"), link = el("a", view.source.name);
+  link.href = view.source.link; link.target = "_blank"; link.rel = "noopener noreferrer";
+  from.append(link, `, read ${view.source.read}. They are not checked against the game, so trust the game if it says something else.`);
+  from.style.marginTop = "14px";
+  box.append(from);
+  swap(node, box, keep, box);
+}
+
+window.RoeTrees = {drawPassive, drawAtlas, drawMasters};
 })();

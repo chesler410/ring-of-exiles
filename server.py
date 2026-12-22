@@ -25,6 +25,7 @@ import core
 import gems
 import item_check
 import loot
+import masters
 import places
 import shop
 import trees
@@ -580,6 +581,14 @@ def atlas(body):
     return view
 
 
+def atlas_masters(body):
+    """The atlas masters with what the user planned and took. The game does not share these either."""
+    with LOCK:
+        kept = masters.change(load_json("my-masters.json", {}), body)
+        save_json("my-masters.json", kept)
+    return masters.view(kept)
+
+
 def credits():
     return json.loads((HERE / "credits.json").read_text(encoding="utf-8"))
 
@@ -591,7 +600,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
 POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
         "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
-        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas}
+        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas, "/api/masters": atlas_masters}
 
 
 class Handler(BaseHTTPRequestHandler):
