@@ -26,7 +26,7 @@ const LOOK = `
 .roe-info .roe-bar { margin:10px 0 0; } .roe-tag { display:inline-block; border:1px solid currentColor; border-radius:4px; padding:0 6px; font-size:13px; margin:5px 6px 0 0; color:var(--dim); }
 .roe-tag.do { color:var(--tint); } .roe-tag.warn { color:var(--bad); font-weight:600; background:color-mix(in srgb, var(--bad) 14%, transparent); }
 .roe-list { max-height:calc(min(72vh,640px) + 150px); overflow-y:auto; padding:2px 14px 2px 2px; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; }
-.roe-list h3 { font:600 18px/1.3 Georgia,serif; margin:22px 0 6px; } .roe-list h3:first-child { margin-top:0; }
+.roe-list h3 { font:600 18px/1.3 var(--head); margin:22px 0 6px; } .roe-list h3:first-child { margin-top:0; }
 .roe-list h4 { display:flex; gap:10px; align-items:baseline; justify-content:space-between; font-size:13px; font-weight:600; color:var(--dim); margin:16px 0 0; padding-bottom:4px; border-bottom:1px solid color-mix(in srgb, var(--tint) 45%, var(--line)); }
 .roe-list h4 span { flex:none; font-weight:400; } .roe-list ol, .roe-list ul { list-style:none; margin:0; padding:0; }
 .roe-list li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; margin:0; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; line-height:1.4; } .roe-list li:last-child { border-bottom:0; }
@@ -38,7 +38,7 @@ const LOOK = `
 .roe-list li > button:not(.roe-go) { margin-left:8px; } .roe-sub { grid-column:2 / -1; color:var(--dim); } .roe-sub:empty { display:none; } .roe-tags { display:block; }
 .roe-note { border-left:3px solid var(--mid); padding:2px 0 2px 10px; margin:0 0 12px; font-size:14px; } .roe-note button { margin:2px 6px 4px 0; }
 .roe-follow { border-left:3px solid var(--tint); padding:1px 0 1px 12px; margin:0 0 14px; font-size:15px; } .roe-follow p { margin:0; } .roe-follow .roe-note { margin-top:6px; } .roe-follow a, .roe-follow b { color:var(--tint); font-weight:600; }
-.roe-list details { margin-top:18px; } .roe-list summary { cursor:pointer; font:600 18px/1.3 Georgia,serif; color:var(--text); } .roe-list summary:hover { color:var(--tint); } .roe-list details > p { margin-top:6px; }
+.roe-list details { margin-top:18px; } .roe-list summary { cursor:pointer; font:600 18px/1.3 var(--head); color:var(--text); } .roe-list summary:hover { color:var(--tint); } .roe-list details > p { margin-top:6px; }
 .roe-pick label { margin-top:8px; } .roe-pick input:not([type=checkbox]) { width:100%; margin:4px 0; } .roe-pick button { margin-top:6px; } .roe-pick li button { margin-top:0; }
 @media (max-width:900px) { .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; padding:0; } .roe-map canvas { height:60vh; } }`;
 

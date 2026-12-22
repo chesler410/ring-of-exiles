@@ -295,7 +295,7 @@ def compare_passives(plan, mine, data):
     def notable(p):
         return info.get(p, {}).get("notable")
 
-    planned = set(plan["passives"])
+    planned = {p for p in plan["passives"] if not info.get(p, {}).get("free")}
     spent = [p for p in dict.fromkeys(mine["passives"]) if not info.get(p, {}).get("free")]
     on_plan = [p for p in spent if p in planned]
     return percent(len(on_plan), len(spent)), {
@@ -460,11 +460,11 @@ def plan_changes(old, new, data):
 
 def prune_data(tree, gems, bases):
     """Keep only what the comparison needs from the repoe-fork tables."""
-    passives = {}
+    passives, starts = {}, set(tree.get("roots", []))  # the class starts cost no point
     for number, p in tree["passives"].items():
         passives[str(p.get("hash", number))] = {
             "id": p["id"], "name": p["name"], "notable": p["is_notable"] or p["is_keystone"],
-            "free": p["is_free"] or p["is_ascendancy_starting_node"]}
+            "free": p["is_free"] or p["is_ascendancy_starting_node"] or int(p.get("hash", number)) in starts}
     known = {gem_key(k): {"name": g["base_item"]["display_name"], "support": g["gem_type"] == "support",
                           "tags": g.get("tags") or []}
              for k, g in gems.items() if g.get("base_item")}

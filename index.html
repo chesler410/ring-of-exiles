@@ -380,7 +380,7 @@ function draw(r) {
   $("gemsDone").textContent = work.length ? right.length ? "Already right: " + right.map(g => g.name).join(", ") + "." : "" : "Nothing. Your gems match the plan.";
   $("extra").textContent = r.extra_skills.length ? "Skills you use that the plan does not: " + r.extra_skills.join(", ") : "";
   const p = r.passives;
-  $("passives").replaceChildren(el("p", `${p.on_plan} of your ${p.spent} points are on the plan. The plan has ${p.planned}.`),
+  $("passives").replaceChildren(el("p", `${p.on_plan} of your ${p.spent} points are on the plan, ascendancy included. The plan has ${p.planned}.`),
     el("p", "Next notables: " + (p.next.join(", ") || "none left")), el("p", "Notables off the plan: " + (p.off_plan.join(", ") || "none")));
   const trees = el("a", "See your next points in order", "tag"); trees.href = "#Trees"; trees.style.marginLeft = 0; $("passives").append(trees);
   if (r.unmapped) $("passives").append(el("p", `${r.unmapped} points in your file are not in the current tree, so they were skipped.`, "dim"));
@@ -513,7 +513,7 @@ function drawItem(r) {
   const put = (heads, cells) => { const box = el("div", null, "scroll" + (heads.length < 4 ? " narrow" : "")), t = el("table"); table(t, heads, cells); box.append(t); box.style.marginBottom = "18px"; out.push(box); };
   for (const s of r.slots) {
     const rows = [], v = s.verdict, call = el("p", CALLS[v.call][0]);
-    call.style.cssText = `font:600 18px Georgia,serif; margin-bottom:4px; color:${CALLS[v.call][1]}`;
+    call.style.cssText = `font:600 18px var(--head); margin-bottom:4px; color:${CALLS[v.call][1]}`;
     const add = (name, x, y, less, none) => { if (fmt(x) !== fmt(y)) rows.push([name, {text:fmt(x, none)}, {text:fmt(y, none), color:(less ? y < x : y > x) ? "var(--good)" : "var(--bad)"}]); };
     out.push(call);
     const why = [v.gains.length && "Gains: " + v.gains.join(", ") + ".", v.costs.length && "Costs: " + v.costs.join(", ") + "."].filter(Boolean).join(" ");

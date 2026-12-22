@@ -123,6 +123,13 @@ class CoreTest(unittest.TestCase):
         self.assertEqual((data["bases"]["Cap"]["req"]["str"], data["bases"]["Cap"]["values"]), (9, {"armour": 7}))
         self.assertEqual((data["bases"]["Band"]["req"], data["bases"]["Band"]["values"]), ({}, {}))
 
+    def test_the_class_start_is_not_a_spent_point(self):
+        def tile(name):
+            return {"id": name, "name": name, "is_notable": False, "is_keystone": False, "is_free": False, "is_ascendancy_starting_node": False}
+        data = core.prune_data({"roots": [7], "passives": {"7": tile("WITCH"), "8": tile("Cast Speed")}}, {}, {})
+        self.assertEqual([p["free"] for p in data["passives"].values()], [True, False])
+        self.assertEqual(core.compare_passives({"passives": ["WITCH", "Cast Speed"]}, {"passives": ["WITCH"]}, data)[1]["planned"], 1)
+
     def test_warns_about_quests_left_off_and_names_the_main_skill(self):
         self.assertEqual(self.result["warnings"], [])
         config = '<Config><ConfigSet id="1"><Input boolean="false" name="questAct 1"/></ConfigSet></Config>'

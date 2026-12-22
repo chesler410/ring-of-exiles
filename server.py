@@ -83,7 +83,7 @@ def game_data():
     def make():
         names = ("passive_skill_trees/Default.min.json", "skill_gems.min.json", "base_items.min.json")
         return core.prune_data(*[json.loads(fetch(TABLES + n)) for n in names])
-    return cached("gamedata-2.json", 3 * 86400, make)
+    return cached("gamedata-3.json", 3 * 86400, make)
 
 
 def leagues():
