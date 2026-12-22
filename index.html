@@ -453,6 +453,9 @@ async function refresh(choose) {
   drawTidies();
   const when = list => { const x = list.find(i => i.id === (list === state.plans ? $("plan") : $("character")).value); return x ? new Date(x.modified * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) : "none"; };
   $("fresh").textContent = `Character saved ${when(state.characters)}. Build synced ${when(state.plans)}. Checked ${new Date().toLocaleTimeString()}.`;
+  // Importing in Path of Building only changes its screen, so an old save usually means Ctrl + S was missed.
+  const mine = state.characters.find(i => i.id === $("character").value), hours = mine ? Math.floor((Date.now() / 1000 - mine.modified) / 3600) : 0;
+  if (hours >= 3) $("fresh").append(" ", el("b", `This save is ${hours < 48 ? hours + " hours" : Math.floor(hours / 24) + " days"} old. If you played since, import in Path of Building, then press Ctrl + S.`));
   if (first) { if (s.goals && s.plan === $("plan").value) goals = s.goals; else defaultGoals(); }
 }
 const DRAFTS = ["item", "text", "name", "search"];
