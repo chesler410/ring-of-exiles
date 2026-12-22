@@ -178,6 +178,12 @@ class Points(unittest.TestCase):
         self.assertEqual((out["steps"][0]["name"], out["steps"][0]["stats"]), ("Monkish", ["gives calm"]))
 
 
+class Away(unittest.TestCase):
+    def test_the_map_says_how_many_points_away_a_passive_is(self):
+        shown = {n["id"]: n.get("away") for n in view([2, 3], [2])["map"]["nodes"]}
+        self.assertEqual((shown["2"], shown["3"], shown["4"]), (None, 1, 2))
+
+
 class Attributes(unittest.TestCase):
     CHOSEN = '<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes="8"/></Overrides>'
 
@@ -267,6 +273,59 @@ class Atlas(unittest.TestCase):
     def test_a_tick_that_is_not_joined_up_is_noted(self):
         self.assertTrue(self.main(["6"], [])["notes"])
         self.assertFalse(self.main(["5", "6"], [])["notes"])
+
+    def changed(self, taken, targets, **change):
+        now = trees.atlas_view(self.atlas, taken, targets)
+        return trees.atlas_change(self.atlas, now, change)
+
+    def test_a_far_point_is_taken_with_the_cheapest_way_to_it(self):
+        out = self.changed([], [], take=["3"])
+        self.assertEqual((out["taken"], out["did"]["take"]), (["2", "3"], ["2", "3"]))
+        self.assertIn("N2", out["said"])
+        self.assertEqual(self.changed(["2"], [], take=["3"])["did"]["take"], ["3"])
+        self.assertEqual(self.changed(["2"], [], take=["2"])["did"]["take"], [])
+
+    def test_the_way_follows_the_planned_path_when_there_is_one(self):
+        shown = {n["id"]: n for n in self.main([], ["3"])["map"]["nodes"]}
+        self.assertEqual((shown["3"]["on_way"], shown["3"]["away"]), (["2"], 2))
+        self.assertEqual({n["id"]: n["on_way"] for n in self.main([], ["2", "3", "4"])["map"]["nodes"]}["4"], ["2", "3"])
+        self.assertEqual({n["id"]: n["on_way"] for n in self.main([], [])["map"]["nodes"]}["4"], ["5"])
+
+    def test_a_point_that_holds_others_is_not_unticked_alone(self):
+        shown = {n["id"]: n for n in self.main(["5", "6", "4"], [])["map"]["nodes"]}
+        self.assertEqual((sorted(shown["5"]["holds"]), shown["6"]["holds"], shown["1"]["holds"]), (["4", "6"], [], []))
+        out = self.changed(["5", "6", "4"], [], drop=["5"])
+        self.assertEqual((out["taken"], out["did"]["drop"]), (["5", "6", "4"], []))
+        self.assertIn("Nothing changed", out["said"])
+        self.assertEqual(self.changed(["5", "6", "4"], [], drop=["5", "4", "6"])["taken"], [])
+        self.assertEqual(self.changed(["2", "3", "4", "5"], [], drop=["5"])["taken"], ["2", "3", "4"])  # still joined the other way
+
+    def test_a_loose_tick_can_be_joined_up_or_taken_off(self):
+        shown = {n["id"]: n for n in self.main(["6"], [])["map"]["nodes"]}
+        self.assertEqual((shown["6"]["on_way"], shown["6"]["holds"]), (["5"], []))
+        self.assertEqual(self.changed(["6"], [], take=["6"])["taken"], ["6", "5"])
+        self.assertEqual(self.changed(["6"], [], drop=["6"])["taken"], [])
+
+    def test_undo_puts_back_exactly_what_changed(self):
+        for taken, targets, change in ((["5"], [], {"take": ["4"]}), (["5", "6", "4"], ["4"], {"drop": ["5", "6", "4"]}),
+                                       (["6"], [], {"drop": ["6"]}), ([], ["4"], {"aim": ["6"]}), ([], ["4"], {"unaim": ["4"]})):
+            with self.subTest(change):
+                out = self.changed(taken, targets, **change)
+                did = out["did"]
+                self.assertTrue(any(did.values()))
+                back = self.changed(out["taken"], out["targets"], take=did["drop"], drop=did["take"], aim=did["unaim"],
+                                    unaim=did["aim"], exact=True)
+                self.assertEqual((set(back["taken"]), set(back["targets"])), (set(taken), set(targets)))
+                self.assertIsNone(back["did"])
+
+    def test_undo_never_cuts_off_newer_ticks(self):
+        out = self.changed(["5", "6"], [], drop=["5"], exact=True)
+        self.assertEqual((out["taken"], out["said"][:15]), (["5", "6"], "Nothing changed"))
+
+    def test_wrong_changes_are_refused(self):
+        for wrong in ({"take": ["999"]}, {"take": ["1"]}, {"take": "4"}, {"aim": [["4"]]}, {"drop": [{}]}):
+            with self.subTest(wrong), self.assertRaises(core.BuildError):
+                self.changed([], [], **wrong)
 
     def test_a_link_marked_straight_is_straight(self):
         data = json.loads(ATLAS)

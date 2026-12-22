@@ -248,10 +248,10 @@
   <div data-tab="Trees">
     <section><h2>Passive tree</h2><div id="passiveTree"></div></section>
     <section><h2>Atlas tree</h2>
-      <p class="dim small">The game does not share your atlas, so tick what you have. Pick the notables you want, and it finds the shortest way there.</p>
+      <p class="dim small">The game does not share your atlas, so mark what you have by clicking it on the tree. A far one takes the points on the way too. Press Plan to click the ones you want, and it finds the shortest way there.</p>
       <div id="atlasTree"></div></section>
     <section><h2>Atlas masters</h2>
-      <p class="dim small">Plan one passive in each row, and mark it as taken once you have it in game. Only one master is active at a time.</p>
+      <p class="dim small">Plan one passive in each row, and mark it as taken once you have it in game. Click a card, or use its buttons. Only one master is active at a time.</p>
       <div id="atlasMasters"></div></section>
   </div>
 
@@ -401,7 +401,7 @@ function draw(r) {
   }
 }
 let turn = 0;  // Only the newest request may draw, so a slow answer cannot replace a later choice.
-async function run(accept) {
+async function run(accept, picked) {  // `picked` when the choice was made on this page. Otherwise the server keeps the choice it has.
   const mine = ++turn;
   const plan = $("plan").value, character = $("character").value;
   if (!plan || !character) {
@@ -415,7 +415,7 @@ async function run(accept) {
   }
   const before = stamp && stamp.character === character && stamp.plan === plan ? stamp.modified : null;
   try {
-    const r = await api("/api/analyze", {plan, character, goals, accept_plan: !!accept});
+    const r = await api("/api/analyze", {plan, character, goals, accept_plan: !!accept, background: !picked});
     if (mine !== turn) return;
     keepPlace(() => draw(r)); if (before && before !== r.modified) say("Your character was saved again, so this page is up to date with it.");
     shopStale = gemsStale = treesStale = true; if (tab === "Trees") drawTrees(); if (tab === "Shop") drawShop(); if (tab === "Gems") drawGems();
@@ -434,7 +434,7 @@ function fill(select, items, label, keep) {
 function drawTidy(kind, shown, hidden) {
   const put = (text, body) => { const b = el("button", text); b.onclick = async () => {
     const was = $("plan").value;
-    try { await api("/api/hide", body); await refresh(); if ($("plan").value !== was) { defaultGoals(); run(); } }
+    try { await api("/api/hide", body); await refresh(); if ($("plan").value !== was) { defaultGoals(); run(false, true); } }
     catch (e) { $("message").replaceChildren(notice("Could not change the list", [e.message], true)); }
   }; return b; };
   const pick = shown.find(x => x.id === $(kind).value);
@@ -443,13 +443,25 @@ function drawTidy(kind, shown, hidden) {
 }
 function drawTidies() { if (state.hidden) { drawTidy("plan", state.plans, state.hidden.plan); drawTidy("filter", state.filters, state.hidden.filter); } }
 function defaultGoals() { goals = {}; }
+// The build, character and goals picked last, when they were picked in another tab or by an agent. Only if this page showed the old
+// choice, so something picked here a moment ago is never replaced.
+function follow(old, now) {
+  const same = (a, b) => JSON.stringify(Object.entries(a || {}).filter(x => x[1] != null).sort()) === JSON.stringify(Object.entries(b || {}).filter(x => x[1] != null).sort());
+  if (!old || !now.plan || old.plan === now.plan && old.character === now.character && same(old.goals, now.goals)) return false;
+  if (old.plan !== $("plan").value || old.character !== $("character").value || !same(old.goals, goals)) return false;
+  if (![["plan", "plans"], ["character", "characters"]].every(([k, list]) => state[list].some(x => x.id === now[k] && !x.error))) return false;
+  $("plan").value = now.plan; $("character").value = now.character; goals = {...now.goals}; forgetItem();
+  return true;
+}
 async function refresh(choose) {
+  const old = state?.settings;
   state = await api("/api/state");
   const s = state.settings, first = goals === null, name = p => p.name + (p.author ? `, ${p.author}` : "") + (p.error ? `: ${p.error}` : "");
   fill($("plan"), state.plans, p => `${name(p)} (${p.where}${p.updated ? ", " + p.updated.slice(0, 10) : ""})`, choose?.plan || (first && s.plan));
   fill($("character"), state.characters, p => name(p) + (p.level ? `, level ${p.level}` : "") + `, saved ${new Date(p.modified * 1000).toLocaleDateString()}`, choose?.character || (first && s.character));
   const used = state.filters.find(f => f.in_use);
   fill($("filter"), state.filters, f => `${f.name}, ${new Date(f.modified * 1000).toLocaleDateString()}${f.in_use ? ", in use" : ""}`, $("filter").value || used?.id);
+  const followed = !first && !choose && follow(old, s);
   drawTidies();
   const when = list => { const x = list.find(i => i.id === (list === state.plans ? $("plan") : $("character")).value); return x ? new Date(x.modified * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) : "none"; };
   $("fresh").textContent = `Character saved ${when(state.characters)}. Build synced ${when(state.plans)}. Checked ${new Date().toLocaleTimeString()}.`;
@@ -457,21 +469,27 @@ async function refresh(choose) {
   const mine = state.characters.find(i => i.id === $("character").value), hours = mine ? Math.floor((Date.now() / 1000 - mine.modified) / 3600) : 0;
   if (hours >= 3) $("fresh").append(" ", el("b", `This save is ${hours < 48 ? hours + " hours" : Math.floor(hours / 24) + " days"} old. If you played since, import in Path of Building, then press Ctrl + S.`));
   if (first) { if (s.goals && s.plan === $("plan").value) goals = s.goals; else defaultGoals(); }
+  return followed;
 }
 const DRAFTS = ["item", "text", "name", "search"];
-let lost = false;
+let lost = false, watching = false, nextWatch;
 async function watch() {
+  if (watching) return;
+  watching = true; clearTimeout(nextWatch);
   try {
     const old = JSON.stringify([state?.plans, state?.characters]), started = state?.started;
-    await refresh();
+    const followed = await refresh();
     if (state.started !== started) {  // Ring of Exiles was restarted: load its current page, keep what was typed
       for (const id of DRAFTS) sessionStorage.setItem(id, $(id).value);
       return location.reload();
     }
-    if (JSON.stringify([state.plans, state.characters]) !== old || lost) { lost = false; await run(); }
+    if (JSON.stringify([state.plans, state.characters]) !== old || lost || followed) { lost = false; await run(); }
+    if (state.marks) catchUp(state.marks);
   } catch (e) { if (!lost) $("message").replaceChildren(notice("Lost the connection", ["Start Ring of Exiles again. This page reconnects by itself."], true)); lost = true; }
-  setTimeout(watch, 8000);
+  watching = false; nextWatch = setTimeout(watch, 8000);
 }
+// Browsers slow down tabs in the background, so catch up as soon as this one is looked at again.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && nextWatch) watch(); });
 function drawPrices() {
   const q = $("search").value.toLowerCase(), ex = prices.rates.exalted;
   const all = prices.rows.filter(r => r.name.toLowerCase().includes(q)), rows = all.sort((a, b) => b.divine - a.divine).slice(0, 60);
@@ -481,9 +499,9 @@ function drawPrices() {
 }
 // A verdict belongs to the build and character it was made for.
 const forgetItem = () => { $("itemDone").replaceChildren(); $("wear").hidden = true; };
-$("plan").onchange = () => { forgetItem(); drawTidies(); defaultGoals(); run(); };
+$("plan").onchange = () => { forgetItem(); drawTidies(); defaultGoals(); run(false, true); };
 $("filter").onchange = drawTidies;
-$("character").onchange = () => { forgetItem(); run(); };
+$("character").onchange = () => { forgetItem(); run(false, true); };
 $("sound").onclick = () => {
   sound = sound ? (sound.close(), null) : new AudioContext();
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();
@@ -505,7 +523,7 @@ $("import").onclick = () => busy($("import"), "Adding", async () => {
   try {
     const r = await api("/api/import", {role, text:$("text").value, name:$("name").value});
     await refresh({[role]: r.id}); if (role === "plan") defaultGoals();
-    $("text").value = $("name").value = $("file").value = ""; $("importDone").textContent = "Added, and picked in the list above."; forgetItem(); run();
+    $("text").value = $("name").value = $("file").value = ""; $("importDone").textContent = "Added, and picked in the list above."; forgetItem(); run(false, true);
   } catch (e) { $("importDone").textContent = e.message; }
 });
 const NAMES = {Life:"Life", EnergyShield:"Energy shield", Mana:"Mana", ManaRegenRecovery:"Mana regen per second", Spirit:"Spirit",
@@ -667,7 +685,7 @@ async function loadPrices() {
 addEventListener("pagehide", () => fetch("/api/closed", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", keepalive:true}));
 for (const id of DRAFTS) { $(id).value = sessionStorage.getItem(id) ?? $(id).value; sessionStorage.removeItem(id); }
 openTab(hashTab());
-refresh().then(() => run()).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true))).finally(() => setTimeout(watch, 8000));
+refresh().then(() => run()).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true))).finally(() => { nextWatch = setTimeout(watch, 8000); });
 </script>
 </body>
 </html>

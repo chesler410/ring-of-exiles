@@ -75,7 +75,7 @@ function question(q) {
 const goalBoxes = {};
 function goalBox(k) {
   const l = el("label", GOAL_NAMES[k]), i = el("input");
-  i.type = "number"; i.min = 0; i.onchange = () => { if (i.value === "") delete goals[k]; else goals[k] = Number(i.value); run(); };
+  i.type = "number"; i.min = 0; i.onchange = () => { if (i.value === "") delete goals[k]; else goals[k] = Number(i.value); run(false, true); };
   l.append(i); return i;
 }
 function drawGoals(suggested) {
@@ -182,22 +182,38 @@ function filterSummary(r) {
 
 // ---------------------------------------------------------------- trees
 
+// The atlas parts. Changes go out one after the other, so an older answer is never drawn over a newer one.
+const ATLAS_PARTS = {atlasTree: ["atlas", (...x) => RoeTrees.drawAtlas(...x)], atlasMasters: ["masters", (...x) => RoeTrees.drawMasters(...x)]};
+const atlasShown = {};
+let atlasTurn = Promise.resolve();
+const treeFailed = (node, e) => { treesStale = true; node.replaceChildren(notice("Could not draw this tree", [e.message], true)); };
+function sendAtlas(id, body, back) {
+  const [name, draw] = ATLAS_PARTS[id];
+  return atlasTurn = atlasTurn.then(async () => {
+    try { atlasShown[id] = await api(`/api/${name}`, body); }
+    catch (e) {
+      if (!atlasShown[id]) return treeFailed($(id), e);
+      treesStale = true; back?.();
+      atlasShown[id] = {...atlasShown[id], did: null, said: `That was not saved. ${e.message}`};
+    }
+    if (atlasShown[id].said) say(atlasShown[id].said);
+    draw($(id), atlasShown[id], (change, failed) => sendAtlas(id, change, failed));
+  }).catch(e => treeFailed($(id), e));
+}
+// Something was ticked in another tab or by an agent: show it here too.
+function catchUp(marks) {
+  for (const [id, [name]] of Object.entries(ATLAS_PARTS)) if (atlasShown[id] && atlasShown[id].marks !== marks[name]) { if (tab === "Trees") sendAtlas(id, {}); else treesStale = true; }
+}
+
 async function drawTrees() {
   const plan = $("plan").value, character = $("character").value;
   treesStale = false;
   for (const id of ["passiveTree", "atlasTree"]) if (!$(id).children.length) $(id).textContent = "Loading the tree";
-  const failed = (node, e) => { treesStale = true; node.replaceChildren(notice("Could not draw this tree", [e.message], true)); };
-  const atlas = async body => {
-    try { RoeTrees.drawAtlas($("atlasTree"), await api("/api/atlas", body), atlas); } catch (e) { failed($("atlasTree"), e); }
-  };
+
   if (plan && character) {
-    try { RoeTrees.drawPassive($("passiveTree"), await api("/api/tree", {plan, character})); } catch (e) { failed($("passiveTree"), e); }
+    try { RoeTrees.drawPassive($("passiveTree"), await api("/api/tree", {plan, character})); } catch (e) { treeFailed($("passiveTree"), e); }
   } else $("passiveTree").textContent = "Add a build and a character first.";
-  await atlas({});
-  const masters = async body => {
-    try { RoeTrees.drawMasters($("atlasMasters"), await api("/api/masters", body), masters); } catch (e) { failed($("atlasMasters"), e); }
-  };
-  await masters({});
+  for (const id of Object.keys(ATLAS_PARTS)) await sendAtlas(id, {});
 }
 
 // ---------------------------------------------------------------- agent and credits

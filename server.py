@@ -319,7 +319,7 @@ def state():
     hidden = load_json("hidden.json", [])
     (plans, old_plans), (filters, old_filters) = tidy(plans, hidden), tidy(filters, hidden)
     return {"plans": plans, "characters": characters, "filters": filters, "settings": load_json("settings.json", {}),
-            "hidden": {"plan": old_plans, "filter": old_filters}, "started": STARTED}
+            "hidden": {"plan": old_plans, "filter": old_filters}, "started": STARTED, "marks": {x: saved_mark(x) for x in ("atlas", "masters")}}
 
 
 def pair_of(body):
@@ -391,7 +391,9 @@ def analyze(body):
     plan, mine_path, result, goals = compare(body)
     plan_id, pair = body["plan"], f"{body['plan']}:{body['character']}"
     with LOCK:
-        save_json("settings.json", {"plan": plan_id, "character": body["character"], "goals": own_goals(body)})
+        # A page that only checks again may be behind, so it does not bring back what was picked before.
+        if not body.get("background") or not load_json("settings.json", {}):
+            save_json("settings.json", {"plan": plan_id, "character": body["character"], "goals": own_goals(body)})
         # A plan that changed since last time: keep showing the difference until it is dismissed.
         seen = load_json("seen-plans.json", {})
         if plan_id not in seen or body.get("accept_plan"):
@@ -569,24 +571,43 @@ def atlas(body):
     with LOCK:
         kept = load_json("my-atlas.json", {"taken": [], "targets": []})
         view = trees.atlas_view(atlas_data(), body.get("taken", kept["taken"]), body.get("targets", kept["targets"]))
+        if body.get("change"):
+            made = trees.atlas_change(atlas_data(), view, body["change"])
+            view = {**trees.atlas_view(atlas_data(), made["taken"], made["targets"]), "did": made["did"], "said": made["said"]}
         shown, plans = view.get("trees", []), kept.get("plans", {})
         aims = {t["id"]: sorted(n["id"] for n in t["map"]["nodes"] if n["target"]) for t in shown}
         if body.get("plan"):  # an empty name takes the plan off
             named = atlas_plan(body["plan"], aims)
             plans = {k: v for k, v in plans.items() if k != body["plan"]["tree"]} | named
-        save_json("my-atlas.json", {"taken": view["taken"], "targets": view["targets"], "plans": plans})
+        if body:
+            save_json("my-atlas.json", {"taken": view["taken"], "targets": view["targets"], "plans": plans})
     for t in shown:
         plan = plans.get(t["id"])
         t["plan"] = plan and {"name": plan["name"], "link": plan["link"], "note": plan["note"], "changed": plan["targets"] != aims[t["id"]]}
     return view
 
 
+def saved_mark(name):
+    """Changes when what the user marked on the atlas or the masters does, so an open page can tell that it is behind."""
+    path = CACHE / f"my-{name}.json"
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.exists() else ""
+
+
+def atlas_page(body):
+    """The atlas for the page, which sends one change at a time. A whole list may come from a page that has been open for
+    hours, and would wipe what was ticked since."""
+    if "taken" in body or "targets" in body or not isinstance(body.get("change", {}), dict):
+        raise core.BuildError("This page is older than Ring of Exiles itself, so nothing was changed. Load the page again.")
+    return {**atlas(body), "marks": saved_mark("atlas")}
+
+
 def atlas_masters(body):
     """The atlas masters with what the user planned and took. The game does not share these either."""
     with LOCK:
         kept = masters.change(load_json("my-masters.json", {}), body)
-        save_json("my-masters.json", kept)
-    return masters.view(kept)
+        if body:
+            save_json("my-masters.json", kept)
+    return {**masters.view(kept), "marks": saved_mark("masters")}
 
 
 def credits():
@@ -600,7 +621,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
 POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
         "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
-        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas, "/api/masters": atlas_masters}
+        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas_page, "/api/masters": atlas_masters}
 
 
 class Handler(BaseHTTPRequestHandler):

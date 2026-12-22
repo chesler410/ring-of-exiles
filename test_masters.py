@@ -35,6 +35,11 @@ class Masters(unittest.TestCase):
             server.atlas_masters({"master": "Jado", "passive": "Long Days", "mark": mark})
         self.assertEqual((self.marks("Jado", "planned"), self.marks("Jado", "taken")), ([], ["Long Days"]))
 
+    def test_a_press_can_say_on_or_off_so_an_old_page_does_not_flip_it(self):
+        for on, left in ((True, ["Long Days"]), (True, ["Long Days"]), (False, []), (False, [])):
+            server.atlas_masters({"master": "Jado", "passive": "Long Days", "mark": "taken", "on": on})
+            self.assertEqual(self.marks("Jado", "taken"), left)
+
     def test_one_master_is_active_at_a_time(self):
         server.atlas_masters({"active": "Hilda"})
         self.assertEqual(server.atlas_masters({"active": "Doryani"})["active"], "Doryani")

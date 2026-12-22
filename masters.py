@@ -61,7 +61,8 @@ def row_of(who, name):
 
 
 def change(kept, body):
-    """What to keep after one press on the page. A row holds one planned and one taken passive."""
+    """What to keep after one press on the page. A row holds one planned and one taken passive. `on` says what the press is
+    meant to do, so a page that is behind never does the opposite. Without it a press flips the mark."""
     known = {p[0] for _, rows in MASTERS.values() for row in rows for p in row}
     now = {k: [x for x in kept.get(k) or [] if x in known] for k in MARKS}
     now["active"] = kept.get("active") if kept.get("active") in list(MASTERS) else ""
@@ -74,7 +75,8 @@ def change(kept, body):
         if mark not in MARKS:
             raise core.BuildError("A passive can only be planned or taken.")
         row = row_of(body.get("master"), name)
-        now[mark] = [x for x in now[mark] if x not in row] + ([] if name in now[mark] else [name])
+        on = body["on"] if "on" in body else name not in now[mark]
+        now[mark] = [x for x in now[mark] if x not in (row if on else [name])] + ([name] if on else [])
     return now
 
 

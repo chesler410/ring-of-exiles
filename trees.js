@@ -40,10 +40,16 @@ const LOOK = `
 .roe-follow { border-left:3px solid var(--tint); padding:1px 0 1px 12px; margin:0 0 14px; font-size:15px; } .roe-follow p { margin:0; } .roe-follow .roe-note { margin-top:6px; } .roe-follow a, .roe-follow b { color:var(--tint); font-weight:600; }
 .roe-list details { margin-top:18px; } .roe-list summary { cursor:pointer; font:600 18px/1.3 var(--head); color:var(--text); } .roe-list summary:hover { color:var(--tint); } .roe-list details > p { margin-top:6px; }
 .roe-pick label { margin-top:8px; } .roe-pick input:not([type=checkbox]) { width:100%; margin:4px 0; } .roe-pick button { margin-top:6px; } .roe-pick li button { margin-top:0; }
+.roe-modes { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:14px; color:var(--dim); } .roe-bar button[aria-disabled=true] { opacity:.55; cursor:default; }
+.roe-said { position:absolute; left:10px; right:10px; bottom:10px; z-index:1; width:fit-content; margin:0; padding:6px 12px; pointer-events:none; background:var(--panel); border:1px solid var(--tint); border-radius:8px; font-size:14px; line-height:1.4; }
+.roe-do { color:var(--ember); }
 .roe-masters { --tint:var(--accent); } .roe-row { border:0; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; } .roe-row legend { font:600 18px/1.3 var(--head); padding:0; margin-bottom:6px; }
 .roe-card { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; } .roe-card p { margin:4px 0 0; } .roe-card .roe-bar { margin:auto 0 0; padding-top:10px; }
+.roe-card.press { cursor:pointer; } .roe-card.press:hover { background:color-mix(in srgb, var(--tint) 8%, transparent); }
 .roe-card.planned { border-color:var(--tint); } .roe-card.taken { border-color:var(--tint); box-shadow:inset 4px 0 0 var(--tint); }
-@media (max-width:900px) { .roe-row { grid-template-columns:minmax(0,1fr); } .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; padding:0; } .roe-map canvas { height:60vh; } }`;
+@media (max-width:900px) { .roe-row { grid-template-columns:minmax(0,1fr); } .roe-tree { grid-template-columns:minmax(0,1fr); } .roe-list { max-height:none; padding:0; } .roe-map canvas { height:60vh; } }
+@media (max-width:500px) { .roe-modes > span { display:none; } }
+@media (pointer:coarse) { .roe-bar button, .roe-info button { min-height:40px; } }`;
 
 // Each atlas tree has its own light and its own sign, so they do not only differ by colour. Anything unknown gets the first one.
 const STAR = {tint: "var(--accent)", sign: "M12 2 14.5 9.5 22 12 14.5 14.5 12 22 9.5 14.5 2 12 9.5 9.5Z"};
@@ -245,7 +251,7 @@ function drawMap(map, keep, options) {
   canvas.tabIndex = 0;
   canvas.dataset.key = "map";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", `${options.label}. Arrow keys move, plus and minus zoom, 0 shows your points. Everything is also in the list.`);
+  canvas.setAttribute("aria-label", `${options.label}. Arrow keys move, plus and minus zoom, 0 shows your points.${options.act ? " Enter does to the chosen point what a click does, and Control Z undoes." : ""} Everything is also in the list.`);
   info.setAttribute("aria-live", "polite");
   tip.hidden = true;
 
@@ -343,6 +349,8 @@ function drawMap(map, keep, options) {
     for (const n of nodes) if (n.target && seen(n)) ring(n, c.text, Math.min(8, 3 + radius(n) * 0.4), [3, 3]);
     names(z);
     for (const n of shown) if (seen(n) && radius(n) > 3) { const [x, y, s] = warning(n); alarm(ctx, c, sx(n.x) + x, sy(n.y) + y, s); }
+    const [lit, tone] = options.lit && options.lit(hover || picked, !!hover) || [[]]; // what a click here would take along, or cut off
+    for (const id of lit) { const n = byId.get(id); if (n && seen(n)) ring(n, c[tone], 5); }
     if (picked) ring(picked, c.text, 7);
     if (hover && hover !== picked) ring(hover, c.text, 6);
   }
@@ -442,6 +450,7 @@ function drawMap(map, keep, options) {
     if (n.bridge) into.append(el("p", "Not on the plan's list. Only here to walk to the next part.", "dim"));
     for (const h of n.harder || []) into.append(el("span", `! ${h}`, "roe-tag warn"));
     if (n.free && n.kind !== "start") into.append(el("p", "The data marks this one as free.", "dim"));
+    if (n.away && n.state !== "taken") into.append(el("p", `${many(n.away, "point")} from what you have, this one included.`, "dim"));
   }
   function pick(n, move) {
     picked = n;
@@ -454,12 +463,12 @@ function drawMap(map, keep, options) {
     }
     draw();
   }
-  function at(event) {
+  function at(event, close = 8) {
     const r = canvas.getBoundingClientRect(), x = event.clientX - r.left, y = event.clientY - r.top;
     let best = null, gap = Infinity;
     for (const n of nodes) {
       const d = Math.hypot(sx(n.x) - x, sy(n.y) - y);
-      if (d < gap && d < Math.max(radius(n) + 3, 8)) { best = n; gap = d; }
+      if (d < gap && d < Math.max(radius(n) + 3, close)) { best = n; gap = d; }
     }
     return {n: best, x, y};
   }
@@ -467,7 +476,7 @@ function drawMap(map, keep, options) {
   function point(x, y) {
     const spot = at({clientX: x, clientY: y});
     keep.mouse = [x, y];
-    if (spot.n !== hover) { hover = spot.n; canvas.classList.toggle("on-point", !!hover); if (hover) describe(tip, hover); draw(); }
+    if (spot.n !== hover) { hover = spot.n; canvas.classList.toggle("on-point", !!hover); if (hover) { describe(tip, hover); if (options.does) tip.append(el("p", options.does(hover), "roe-do")); } draw(); }
     tip.hidden = !hover;
     if (!hover) return;
     tip.style.left = Math.max(0, Math.min(spot.x + 16, width - tip.offsetWidth - 4)) + "px";
@@ -476,23 +485,32 @@ function drawMap(map, keep, options) {
 
   // ---- mouse, touch and keys
   const down = new Map();
-  let moved = 0;
+  let moved = 0, from = null; // a click is one finger or the left button, that never went far. A drag out and back is no click either.
   const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); down.set(e.pointerId, {x: e.clientX, y: e.clientY}); if (down.size === 1) moved = 0; };
+  canvas.onpointerdown = e => {
+    canvas.setPointerCapture(e.pointerId);
+    down.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (down.size === 1 && !e.button) { moved = 0; from = {x: e.clientX, y: e.clientY, slack: e.pointerType === "mouse" ? 4 : 10}; }
+    else moved = Infinity;
+  };
   canvas.onpointermove = e => {
     const last = down.get(e.pointerId);
     if (!last) return point(e.clientX, e.clientY);
     const before = down.size === 2 ? spread() : 0, dx = e.clientX - last.x, dy = e.clientY - last.y;
     down.set(e.pointerId, {x: e.clientX, y: e.clientY});
-    moved += Math.abs(dx) + Math.abs(dy);
+    if (from) moved = Math.max(moved, Math.hypot(e.clientX - from.x, e.clientY - from.y));
     if (before) { const r = canvas.getBoundingClientRect(), [a, b] = [...down.values()]; zoom(spread() / before, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); }
-    if (moved > 4) { canvas.classList.add("moving"); tip.hidden = true; keep.goal = null; keep.x -= dx / down.size / keep.zoom; keep.y -= dy / down.size / keep.zoom; draw(); }
+    if (!from || moved > from.slack) { canvas.classList.add("moving"); tip.hidden = true; keep.goal = null; keep.x -= dx / down.size / keep.zoom; keep.y -= dy / down.size / keep.zoom; draw(); }
   };
   canvas.onpointerup = e => {
     const alone = down.size === 1;
     down.delete(e.pointerId);
     canvas.classList.remove("moving");
-    if (alone && moved <= 4) pick(at(e).n);
+    if (!alone || !from || moved > from.slack) return;
+    const {n} = at(e, e.pointerType === "mouse" ? 8 : 20), again = n && keep.last && keep.last.id === n.id && e.timeStamp - keep.last.time < 400;
+    pick(n);
+    keep.last = n && {id: n.id, time: e.timeStamp};
+    if (n && options.act && !again) options.act(n); // the second half of a double click does not take it back
   };
   canvas.onpointercancel = e => { down.delete(e.pointerId); canvas.classList.remove("moving"); };
   canvas.onpointerleave = () => { keep.mouse = null; if (!down.size) { hover = null; tip.hidden = true; draw(); } };
@@ -507,6 +525,8 @@ function drawMap(map, keep, options) {
     else if (e.key === "+" || e.key === "=") zoom(1.3);
     else if (e.key === "-") zoom(1 / 1.3);
     else if (e.key === "0") fit(mine.length > 1 ? mine : main);
+    else if (options.act && picked && !e.repeat && (e.key === "Enter" || e.key === " ")) options.act(picked);
+    else if (options.undo && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") options.undo();
     else return;
     e.preventDefault();
   };
@@ -546,7 +566,12 @@ function drawMap(map, keep, options) {
 
   const view = el("div", null, "roe-map");
   view.append(canvas, tip);
-  box.append(bar, view, legend, info);
+  if (options.said) { // over the map, so nothing moves under the mouse
+    const said = el("p", options.said, "roe-said");
+    view.append(said);
+    setTimeout(() => said.remove(), 9000);
+  }
+  box.append(...(options.tools ? [options.tools] : []), bar, view, info, legend);
   pick(picked);
   return {box, state: id => byId.has(id) ? byId.get(id).state : "", go: id => byId.has(id) && pick(byId.get(id), true)};
 }
@@ -624,7 +649,7 @@ function drawPassive(node, view) {
   const keep = start(node, "passive"), p = view.points, list = el("div", null, "roe-list"), grid = el("div", null, "roe-tree");
   const chart = drawMap(view.map, keep, {
     label: "Passive tree", sign: STAR.sign, states: view.off_plan.length ? ORDER : ORDER.filter(s => s !== "off"),
-    hint: "Hover over a point to read it. Click it, or pick one in the list, to keep it here. Drag to move, scroll to zoom.",
+    hint: "Hover over a point to read it. Click it, or pick one in the list, to keep it here. Drag to move, scroll to zoom. What you have taken comes from your Path of Building save, so a click changes nothing.",
   });
   const summary = el("div", null, "roe-tree roe-sum"), said = el("div"), top = el("p");
   summary.style.display = "block";
@@ -657,45 +682,93 @@ function drawPassive(node, view) {
   swap(node, list, keep, summary, grid);
 }
 
+// What a click does, and a way back. The same bar for the atlas trees and the masters.
+const MODES = [["take", "Mark taken"], ["plan", "Plan"], ["look", "Just look"]];
+function modeBar(keep, redraw, undo) {
+  const bar = el("div", null, "roe-bar"), set = el("div", null, "roe-modes"), last = (keep.undo || []).at(-1), back = button("Undo", undo, "undo");
+  set.setAttribute("role", "group");
+  set.setAttribute("aria-label", "What a click does");
+  set.append(el("span", "A click:"));
+  for (const [mode, text] of MODES) {
+    const b = button(text, () => { keep.mode = mode; redraw(); }, `mode-${mode}`);
+    b.setAttribute("aria-pressed", mode === keep.mode);
+    set.append(b);
+  }
+  back.setAttribute("aria-disabled", !last); // not really disabled, or it would lose the focus with the last undo
+  back.title = last ? last.what : "Nothing to undo yet";
+  bar.append(set, el("span", null, "roe-gap"), back);
+  return bar;
+}
+function remember(keep, step) { keep.undo = [...(keep.undo || []), step].slice(-50); }
+function stepBack(keep, onChange) {
+  const step = (keep.undo || []).at(-1);
+  if (!step) return;
+  keep.undo = keep.undo.slice(0, -1);
+  onChange(step.body, () => remember(keep, step)); // still there if it could not be sent
+}
+
+// Every change is sent on its own, never as a whole list, so a page that is behind cannot wipe what was ticked elsewhere.
 function drawAtlas(node, view, onChange) {
   const shared = start(node, "atlas"), tree = view.trees.find(t => t.id === shared.tree) || view.trees[0], keep = start(node, "atlas-" + tree.id);
   const taken = new Set(view.taken), targets = new Set(view.targets), list = el("div", null, "roe-list"), grid = el("div", null, "roe-tree"), look = theme(tree.name);
   grid.style.setProperty("--tint", look.tint); // before the map, which reads its colours from here
-  const change = (set, id) => { set.has(id) ? set.delete(id) : set.add(id); onChange({taken: [...taken], targets: [...targets]}); };
+  shared.mode = shared.mode || "take";
+  if (view.did && Object.values(view.did).some(x => x.length)) {
+    const {take, drop, aim, unaim} = view.did;
+    remember(shared, {what: view.said, body: {change: {take: drop, drop: take, aim: unaim, unaim: aim, exact: true}}});
+  }
+  const said = view.said;
+  view.did = view.said = null; // told once, this view may be drawn again
+  const change = (kind, ...ids) => onChange({change: {[kind]: ids}}), again = () => drawAtlas(node, view, onChange), undo = () => stepBack(shared, onChange);
+  const flip = n => { keep.picked = n.id; change(taken.has(n.id) ? "drop" : "take", n.id); }, turn = n => change(targets.has(n.id) ? "unaim" : "aim", n.id);
+  const does = n => {
+    if (n.kind === "start" || shared.mode === "look") return "";
+    if (shared.mode === "plan") return targets.has(n.id) ? "Click: not a target any more." : "Click: make it a target.";
+    if (taken.has(n.id)) return n.holds.length ? `${many(n.holds.length, "point")} you ticked ${n.holds.length === 1 ? "hangs" : "hang"} on this one, so a click leaves it ticked.` : "Click: untick it.";
+    return n.on_way.length ? `Click: take it and ${many(n.on_way.length, "point")} on the way.` : "Click: take it.";
+  };
   const tick = n => {
     const box = el("input");
     box.type = "checkbox";
     box.checked = taken.has(n.id);
     box.dataset.key = `tick-${n.id}`;
     box.setAttribute("aria-label", `I have ${n.name}`);
-    box.onchange = () => change(taken, n.id);
+    box.onchange = () => flip(n);
     return box;
   };
   const aim = (n, key = "aim") => {
-    const b = button(targets.has(n.id) ? "Target" : "Set target", () => change(targets, n.id), `${key}-${n.id}`);
+    const b = button(targets.has(n.id) ? "Target" : "Set target", () => turn(n), `${key}-${n.id}`);
     b.setAttribute("aria-pressed", targets.has(n.id));
     b.setAttribute("aria-label", `Target ${n.name}`);
     return b;
   };
   const chart = drawMap(tree.map, keep, {
     scale: 1.7, label: `${tree.name} tree`, sign: look.sign, states: ["taken", "next", "later", "rest"], words: {next: "On the way to the next target", rest: "Not on the path"},
-    hint: "Click a point to make it a target or tick it as taken. Drag to move, scroll to zoom.",
+    hint: "Click a point to tick it as taken, and click it again to untick it. Switch to Plan to set targets, or to Just look to only read. Drag to move, scroll to zoom.",
+    tools: modeBar(shared, again, undo), said, does, undo,
+    act: n => { if (n.kind !== "start" && shared.mode !== "look") shared.mode === "plan" ? turn(n) : flip(n); },
+    lit: (n, over) => !n || shared.mode === "plan" ? null : !taken.has(n.id) ? [n.on_way, "next"] : over ? [n.holds, "bad"] : null,
     actions: n => {
-      const bar = el("div", null, "roe-bar");
-      if (n.kind !== "start") bar.append(aim(n, "info"), button(taken.has(n.id) ? "Untick, I do not have it" : "Tick, I have it", () => change(taken, n.id), `info-tick-${n.id}`));
+      const bar = el("div", null, "roe-bar"), way = n.on_way.length, held = n.holds.length, key = `info-tick-${n.id}`;
+      if (n.kind === "start") return bar;
+      if (!taken.has(n.id)) bar.append(button(way ? `Take it and ${many(way, "point")} on the way` : "Take it", () => change("take", n.id), key));
+      else if (held) bar.append(el("p", `${many(held, "point")} you ticked ${held === 1 ? "hangs" : "hang"} on this one.`), button(`Untick all ${held + 1}`, () => change("drop", n.id, ...n.holds), key));
+      else bar.append(button("Untick it", () => change("drop", n.id), key));
+      if (taken.has(n.id) && way) bar.append(button(`Join it to the start, ${many(n.away, "point")}`, () => change("take", n.id), `info-join-${n.id}`));
+      bar.append(aim(n, "info"));
       return bar;
     },
   });
   const top = el("div", null, "roe-follow");
   top.style.setProperty("--tint", look.tint);
-  const follow = () => { // which guide or plan this tree follows, in the player's own words
+  const follow = () => { // the note about changed targets goes in the list, so the map does not move when a target is set. Which guide or plan this tree follows, in the player's own words
     const p = tree.plan, line = el("p", p ? "Following: " : "Following: nothing named yet", p ? "" : "dim"), out = [line];
     if (p) {
       const name = el(p.link ? "a" : "b", p.name);
       if (p.link) { name.href = p.link; name.target = "_blank"; name.rel = "noopener noreferrer"; }
       line.append(name);
       if (p.note) out.push(el("p", p.note, "dim small"));
-      if (p.changed) out.push(el("p", "Your targets changed since you named this plan. Save it again if it still fits.", "roe-note"));
+      if (p.changed) list.prepend(el("p", "Your targets changed since you named this plan. Save it again if it still fits.", "roe-note"));
     }
     const form = el("form", null, "roe-pick");
     const field = (key, label, size) => {
@@ -734,9 +807,9 @@ function drawAtlas(node, view, onChange) {
   }
   list.append(...tree.notes.map(n => el("p", n, "roe-note")), el("h3", "Your path"));
   if (tree.steps.length) list.append(
-    el("p", `${many(tree.cost, "point")} to every target. ${tree.exact ? "No path is cheaper." : "With this many targets the path is a good one, but maybe not the cheapest."} Tick each point once you have it in game.`, "dim small"),
+    el("p", `${many(tree.cost, "point")} to every target. ${tree.exact ? "No path is cheaper." : "With this many targets the path is a good one, but maybe not the cheapest."} Mark each point once you have it in game. A tick also takes the points on the way.`, "dim small"),
     ...steps(tree.steps, chart, s => ({first: tick(s), tags: [...(s.target ? [["Your target", "do"]] : []), ...(s.points ? [] : [["Free"]])]})));
-  else list.append(el("p", "Pick a target below or on the map, and the cheapest way there shows up here.", "dim"));
+  else list.append(el("p", "Pick a target below, or press Plan above the map and click one, and the cheapest way there shows up here.", "dim"));
   list.append(el("p", view.unlocks, "dim small"), follow());
 
   const points = tree.map.nodes.filter(n => n.kind !== "start"), have = points.filter(n => taken.has(n.id));
@@ -766,6 +839,16 @@ function drawMasters(node, view, onChange) {
   const keep = start(node, "masters"), who = view.masters.find(m => m.name === (keep.who || view.active)) || view.masters[0], on = who.name === view.active;
   const box = el("div", null, "roe-masters roe-list"), bar = el("div", null, "roe-bar"), using = el("div", null, "roe-bar");
   box.style.maxHeight = "none";
+  keep.mode = keep.mode || "take";
+  // One mark goes on or off. Putting one on takes the other one in its row off, so undo puts that one back.
+  const press = (row, p, mark) => {
+    const on = !p[mark], old = on && row.find(x => x[mark]), body = {master: who.name, passive: p.name, mark, on};
+    const step = {what: `${p.name}: ${mark} ${on ? "on" : "off"}`, body: old ? {...body, passive: old.name} : {...body, on: !on}};
+    keep.who = who.name;
+    remember(keep, step);
+    onChange(body, () => { keep.undo = keep.undo.filter(x => x !== step); });
+  };
+  const undo = () => { const step = (keep.undo || []).at(-1); if (step) keep.who = step.body.master; stepBack(keep, onChange); };
   for (const m of view.masters) {
     const b = button(m.name + (m.name === view.active ? " (active)" : ""), () => { keep.who = m.name; drawMasters(node, view, onChange); }, `master-${m.name}`);
     b.setAttribute("aria-pressed", m === who);
@@ -774,7 +857,9 @@ function drawMasters(node, view, onChange) {
   const use = button(on ? "Active in game" : `Make ${who.name} active`, () => { keep.who = who.name; onChange({active: on ? "" : who.name}); }, "active");
   use.setAttribute("aria-pressed", on);
   using.append(use);
-  box.append(bar, el("p", who.about), using);
+  box.append(bar, el("p", who.about), using, modeBar(keep, () => drawMasters(node, view, onChange), undo));
+  if (view.said) box.append(el("p", view.said, "roe-note"));
+  view.said = null;
   who.rows.forEach((row, i) => {
     const set = el("fieldset", null, "roe-row");
     set.append(el("legend", `Row ${i + 1}`));
@@ -782,10 +867,14 @@ function drawMasters(node, view, onChange) {
       const card = el("div", null, "roe-card" + (p.planned ? " planned" : "") + (p.taken ? " taken" : "")), tags = el("div"), marks = el("div", null, "roe-bar");
       tags.append(...p.harder.map(h => el("span", `! ${h}`, "roe-tag warn")));
       for (const [mark, word] of [["planned", "Plan"], ["taken", "Taken"]]) {
-        const b = button(word, () => { keep.who = who.name; onChange({master: who.name, passive: p.name, mark}); }, `${mark}-${p.name}`);
+        const b = button(word, () => press(row, p, mark), `${mark}-${p.name}`);
         b.setAttribute("aria-pressed", p[mark]);
         b.setAttribute("aria-label", `${word}: ${p.name}`);
         marks.append(b);
+      }
+      if (keep.mode !== "look") { // the whole card can be clicked. The buttons do the same for the keyboard
+        card.classList.add("press");
+        card.onclick = e => { if (e.detail < 2 && !e.target.closest("button") && !String(getSelection())) press(row, p, keep.mode === "plan" ? "planned" : "taken"); };
       }
       card.append(el("b", p.name), el("p", p.effect), tags, marks);
       set.append(card);

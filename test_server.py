@@ -324,9 +324,32 @@ class Assessment(unittest.TestCase):
             result = server.analyze({**body, "goals": {"spirit": 200, "mana": None}})
         self.assertEqual(server.load_json("settings.json", {})["goals"], {"spirit": 200})
         self.assertEqual(result["build"]["goals"], suggested)
+        # A page that only checks again must not bring back a plan that was changed somewhere else.
+        server.save_json("settings.json", {"plan": "newer", "character": "c", "goals": {}})
+        server.analyze({**body, "background": True})
+        self.assertEqual(server.load_json("settings.json", {})["plan"], "newer")
+        (server.CACHE / "settings.json").unlink()
+        server.analyze({**body, "background": True})  # nothing chosen yet, so this is the choice
+        self.assertEqual(server.load_json("settings.json", {})["plan"], body["plan"])
 
 
 class Atlas(unittest.TestCase):
+    def test_two_open_pages_do_not_undo_each_other(self):
+        from test_trees import ATLAS
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(server, "CACHE", server.Path(folder)), \
+                mock.patch.object(server, "atlas_data", return_value=server.trees.load_atlas(ATLAS)):
+            before = server.atlas_page({})["marks"]
+            self.assertEqual(server.atlas_page({})["marks"], before)
+            server.atlas_page({"change": {"take": ["2"]}})
+            second = server.atlas_page({"change": {"aim": ["6"]}})  # from a page that never saw the tick
+            self.assertEqual((second["taken"], second["targets"], second["did"]["aim"]), (["2"], ["6"], ["6"]))
+            self.assertNotEqual(second["marks"], before)
+            self.assertEqual(second["marks"], server.saved_mark("atlas"))
+            for old in ({"taken": [], "targets": []}, {"taken": []}, {"change": ["2"]}):  # whole lists come from an older page
+                with self.assertRaises(core.BuildError):
+                    server.atlas_page(old)
+            self.assertEqual(server.atlas_page({})["taken"], ["2"])
+
     def test_ticks_and_targets_are_kept_between_visits(self):
         def view(atlas, taken, targets):
             return {"taken": [x for x in taken if x != "gone"], "targets": targets}

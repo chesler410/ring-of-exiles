@@ -320,6 +320,7 @@ def passive_view(plan, mine, tree, save_text=None):
                      choose=next(picks, "") if nodes[x]["kind"] == "attribute" else "")
                 for i, (x, goal) in enumerate(zip(points, reversed(goals)), 1)]
 
+    far = reach(near, first_owned, enter, lambda x: int(spends(x)), modes)[0]
     off = [x for x in taken if x not in planned]
     refund = peel(near, roots, set(have), off)
     per_set = {str(s): sum(sets[x] == s for x in taken) for s in (1, 2)}
@@ -365,7 +366,7 @@ def passive_view(plan, mine, tree, save_text=None):
                    "left": sum(map(spends, steps)), "left_ascendancy": sum(map(spends, asc_steps))},
         "steps": numbered(steps), "ascendancy_steps": numbered(asc_steps), "apart": apart, "short": short,
         "off_plan": [show(x, loose=loose) for x, loose in refund], "unknown": lost + gone, "notes": notes,
-        "map": draw(tree, state, number, show, {my_asc, base.get(my_asc), base.get(plan_asc) if same else None}, bridges),
+        "map": draw(tree, state, number, show, {my_asc, base.get(my_asc), base.get(plan_asc) if same else None}, bridges, far),
     }
 
 
@@ -411,13 +412,14 @@ def peel(near, starts, have, off):
     return result + [(x, False) for x in off]
 
 
-def draw(tree, state, number, show, ascendancies, bridges):
-    """Points and links for the page. Other ascendancies and points that are not on the map are left out."""
+def draw(tree, state, number, show, ascendancies, bridges, far):
+    """Points and links for the page. Other ascendancies and points that are not on the map are left out.
+    `far` says how many points away each one is from the character's own tree."""
     nodes = {k: n for k, n in tree["nodes"].items() if k in state or (
         n["ascendancy"] in ascendancies if n["ascendancy"] else tree["near"][k] and not n["locked"])}
     at = {k: i for i, k in enumerate(nodes)}
     return {"nodes": [{**show(k), "x": n["x"], "y": n["y"], "state": state.get(k, "rest"), "n": number.get(k, 0),
-                       "bridge": k in bridges, "ascendancy": bool(n["ascendancy"])} for k, n in nodes.items()],
+                       "bridge": k in bridges, "away": far.get(k), "ascendancy": bool(n["ascendancy"])} for k, n in nodes.items()],
             "links": [[at[a], at[b], *(bend or ())] for a, b, bend in tree["links"] if a in at and b in at]}
 
 
@@ -540,6 +542,60 @@ def cheapest(near, owned, goals, price):
     return chosen - owned.keys(), True
 
 
+def roads(links, firm, owned, nodes, planned):
+    """For each point that is not joined to the start: what to take on the way there. A planned point follows the planned
+    path. The others go the cheapest way, through planned points when that costs nothing extra."""
+    def price(x):
+        return 0 if nodes[x]["free"] or x in owned else 1001 if nodes[x]["harder"] else 1000 - (x in planned) * 0.01
+
+    found = {}
+    for enter, goals in ((lambda x: True, links), (lambda x: x in planned or x in owned, planned)):
+        cost, before = reach(links, firm, enter, price)
+        found.update({x: [y for y in path_to(x, before)[:-1] if y not in owned] for x in goals if x in cost})
+    return found
+
+
+def atlas_change(atlas, view, change):
+    """One change to the ticks and targets in `view`, made without breaking the rule that ticks are joined to the start.
+    `change` lists ids under take, drop, aim or unaim. With `exact`, which undo uses, only the named points are ticked.
+    Returns the new lists, what really changed (None for an undo) and a sentence about it."""
+    points = {n["id"]: n for t in view["trees"] for n in t["map"]["nodes"] if n["kind"] != "start"}
+    asked = {k: change.get(k) or [] for k in ("take", "drop", "aim", "unaim")}
+    if any(not isinstance(v, list) or any(not isinstance(x, str) or x not in points for x in v) for v in asked.values()):
+        raise core.BuildError("That point is not on the atlas tree. Load the page again.")
+
+    def name(x):
+        return points[x]["name"]
+
+    taken, targets, exact, said = view["taken"], view["targets"], bool(change.get("exact")), []
+    more = [x for goal in asked["take"] for x in ([] if exact else points[goal]["on_way"]) + [goal]]
+    more = [x for x in dict.fromkeys(more) if x not in taken]
+    less = [x for x in dict.fromkeys(asked["drop"]) if x in taken]
+    after = [x for x in taken if x not in less] + more
+    near, roots = atlas["near"], atlas["roots"]
+    cut = joined(near, roots, set(taken)) - joined(near, roots, set(after)) - set(less) if less else set()
+    if cut:
+        more, less, after = [], [], taken
+        said.append(f"Nothing changed, because that would cut off {count(len(cut), 'point')} you ticked: {', '.join(sorted(map(name, cut)))}.")
+    elif asked["take"] and not more:
+        said.append(f"{name(asked['take'][0])} was already taken.")
+    elif asked["drop"] and not less:
+        said.append(f"{name(asked['drop'][0])} was not ticked.")
+    if more:
+        way = [x for x in more if x not in asked["take"]]
+        goal = next((x for x in asked["take"] if x in more), None)
+        said.append(f"Joined {name(asked['take'][0])} to the start with {count(len(way), 'point')}: {', '.join(map(name, way))}." if not goal else
+                    f"Took {name(goal)} and {count(len(way), 'point')} on the way: {', '.join(map(name, way))}." if way else
+                    f"Took {name(goal)}" + (f" and {len(more) - 1} more." if len(more) > 1 else "."))
+    if less:
+        said.append(f"Unticked {name(less[0])}" + (f" and {len(less) - 1} more." if len(less) > 1 else "."))
+    aims = [x for x in dict.fromkeys(asked["aim"]) if x not in targets]
+    gone = [x for x in dict.fromkeys(asked["unaim"]) if x in targets]
+    said += [f"{name(x)} is now a target." for x in aims] + [f"{name(x)} is not a target any more." for x in gone]
+    return {"taken": after, "targets": [x for x in targets if x not in gone] + aims, "said": " ".join(said),
+            "did": None if exact else {"take": more, "drop": less, "aim": aims, "unaim": gone}}
+
+
 def atlas_view(atlas, taken, targets):
     """Every atlas tree on its own, with what is ticked and the cheapest walkable order to the chosen targets."""
     nodes, near = atlas["nodes"], atlas["near"]
@@ -561,7 +617,11 @@ def atlas_view(atlas, taken, targets):
             n, goal = nodes[x], nodes[x]["name"] if x in goals else goal
             steps.insert(0, {"id": x, "n": number[x], "name": n["name"], "kind": n["kind"], "stats": n["stats"],
                              "harder": n["harder"], "goal": goal, "target": x in goals, "points": int(not n["free"])})
-        loose = len(owned.keys() - joined(near, [root], owned) - {root})
+        firm = dict.fromkeys(joined(near, [root], owned) | {root}, 0)  # ticks that are joined to the start
+        loose = len(owned) - len(firm)
+        ways = roads(links, firm, owned, nodes, number)
+        holds = {x: [y for y in firm if y not in joined(near, [root], firm.keys() - {x}) and y not in (x, root)]
+                 for x in firm if x != root}
         at = {x: i for i, x in enumerate(x for x in nodes if x in inside)}
 
         def state(x):
@@ -572,7 +632,9 @@ def atlas_view(atlas, taken, targets):
             "exact": exact, "taken": sum(not nodes[x]["free"] for x in owned if x != root),
             "total": sum(not nodes[x]["free"] for x in inside if x != root),
             "notes": [f"{count(loose, 'ticked point')} not joined to the start. Tick the points in between."] if loose else [],
-            "map": {"nodes": [{**nodes[x], "n": number.get(x, 0), "target": x in targets, "state": state(x)} for x in at],
+            "map": {"nodes": [{**nodes[x], "n": number.get(x, 0), "target": x in targets, "state": state(x),
+                               "on_way": ways.get(x, []), "holds": holds.get(x, []),
+                               "away": sum(not nodes[y]["free"] for y in [*ways.get(x, []), x] if y not in owned)} for x in at],
                     "links": [[at[a], at[b], *(bend or ())] for a, b, bend in atlas["links"] if a in at and b in at]}})
     return {"trees": trees, "taken": taken, "targets": targets,
             "unlocks": "How each point is unlocked is not in the data, so it is unknown here. Check it in game."}
