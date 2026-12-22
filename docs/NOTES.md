@@ -9,6 +9,7 @@
 | `core.py` | Reads builds and saves, compares them, ranks the gaps |
 | `assess.py` | Works out what a build is, its goals and what matters for it, and what to ask |
 | `places.py` | Finds the folders and keeps the setup answers |
+| `builds.py` | Writes a `.build` file for the game's own planner. The format is in `docs/BUILD-FILES.md` |
 | `loot.py` | Writes the filter |
 | `shop.py` | Writes trade site searches |
 | `trees.py`, `trees.js` | Passive and atlas trees |
@@ -38,6 +39,8 @@
 - **Several tabs:** `/api/state` carries a mark for the atlas and the masters, and a tab that is behind draws them again. Only a choice made on
   the page saves the plan, character and goals. A tab that just checks again sends `background` and follows a choice made elsewhere.
 - Scores: points lost divided by effort (respec, then gems, then gear). Weights are judgement calls, in `core.py` and `assess.py`.
+- **Rolls:** Path of Building saves a roll as a range and a place in it, `{range:0.75}+(41-45)%`. `core.rolled` turns that into the real number. A plan that
+  names a range is met by its low end.
 - **Quest rewards:** Path of Building's import can leave every campaign reward off, so Spirit, resistances and mana read low. The last save that had
   them is kept in `cache/quests.json` and put back on a working copy. The save itself is never changed.
 - **Trade links** only search. Stat ids come from Path of Building's `Data/TradeSiteStats.lua`.

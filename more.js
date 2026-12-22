@@ -159,7 +159,7 @@ function offerWear() {
 
 async function wear(change) {
   $("wearIt").disabled = true;
-  try { drawWorn((await api("/api/wear", {character:$("character").value, ...change})).worn); $("wear").hidden = true; await run(); say("off" in change ? "Taken off." : "Counted as worn."); }
+  try { drawWorn((await api("/api/wear", {character:$("character").value, ...change})).worn); clearGameBuild(); $("wear").hidden = true; await run(); say("off" in change ? "Taken off." : "Counted as worn."); }
   catch (e) { say(e.message); $("worn").replaceChildren(el("p", e.message)); }
   $("wearIt").disabled = false;
 }
@@ -178,6 +178,34 @@ function filterSummary(r) {
   if (r.classes.length) parts.push(`Gear to watch: ${r.classes.join(", ")}.`);
   if (r.skipped.length) parts.push(`Left out, because the filter you started from does not know them: ${r.skipped.join(", ")}.`);
   return [...parts, ...r.notes, "In the game's options, find Item Filter, pick it and reload."].map(x => el("p", x));
+}
+
+// ---------------------------------------------------------------- a build for the game's own planner
+
+let buildFor = "", buildTurn = 0;
+
+// A preview is only for the build, character and save it was made from. Without `now` it always goes.
+function clearGameBuild(now) {
+  if (typeof now === "string") { if (now === buildFor) return; buildFor = now; }
+  buildTurn++;
+  for (const id of ["downloadBuild", "saveBuild", "buildPreview"]) $(id).hidden = true;
+  $("buildSaid").replaceChildren();
+}
+
+async function gameBuild(save) {
+  const turn = ++buildTurn;
+  try {
+    const r = await api("/api/game-build", {plan:$("plan").value, character:$("character").value, goals, stages:$("stages").checked, save:!!save});
+    if (turn !== buildTurn) return;
+    const how = "To use it, put the file in the BuildPlanner folder inside Documents, My Games, Path of Exile 2. The game watches that folder. You can also upload it to your account on pathofexile2.com.";
+    const last = "Which menu opens it, and how each part looks in game, has not been checked.";
+    $("buildSaid").replaceChildren(...[...(r.saved ? [`Saved as ${r.saved}. The game watches that folder.`] : [how]), last, ...r.notes].map(x => el("p", x)));
+    $("buildPreview").textContent = r.preview; $("buildPreview").hidden = $("downloadBuild").hidden = $("saveBuild").hidden = false;
+    $("downloadBuild").onclick = () => {
+      const a = el("a"), url = URL.createObjectURL(new Blob([r.text], {type:"application/json"}));
+      a.href = url; a.download = r.file; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  } catch (e) { if (turn === buildTurn) $("buildSaid").replaceChildren(el("p", e.message)); }
 }
 
 // ---------------------------------------------------------------- trees

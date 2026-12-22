@@ -385,7 +385,7 @@ def gem_level(level):
 
 
 def flat(item, pattern):
-    return sum(float(m[1]) for m in (re.match(pattern, mod) for mod in item["mods"]) if m)
+    return sum(float(m[1]) for m in (re.match(pattern, core.rolled(mod, 0)) for mod in item["mods"]) if m)
 
 
 def spirit_need(build, level, data):

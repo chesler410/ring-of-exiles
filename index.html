@@ -65,6 +65,7 @@
   th, td { text-align:left; padding:7px 12px 7px 8px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--dim); font-size:14px; font-weight:600; border-bottom-color:var(--edge); }
   tr:last-child td { border-bottom:0; } tr:hover td { background:#7f9bff14; }
   td.num { font-variant-numeric:tabular-nums; white-space:nowrap; } [hidden] { display:none !important; }
+  #buildPreview { max-height:60vh; overflow:auto; white-space:pre-wrap; font-family:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:14px; }
   details { margin:12px 0; } summary { cursor:pointer; color:var(--accent); } summary:hover { color:var(--text); }
   .ask { background:#0c102580; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:12px 0; } .ask p { margin:6px 0 0; }
   #build { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:0 14px; } #build > :not(.ask) { grid-column:1/-1; } #build > button { justify-self:start; } #build > .ask { margin:6px 0; }
@@ -214,7 +215,15 @@
   <div data-tab="Build"><div class="needs">
     <section><h2>Gear</h2><div class="scroll"><table id="gear" class="stack"></table></div></section>
     <section><h2>Passives</h2><div id="passives"></div></section>
-  </div></div>
+  </div>
+    <section id="gameBuild"><h2>Take it into the game</h2>
+      <p>Makes a file for the game's own Build Planner from your newest save and the build above. It has your next passives in order, each gem swap, and what to keep or look for in each slot.</p>
+      <label class="check"><input id="stages" type="checkbox"> Give each coming passive its level as a level range. How the game shows that has not been checked.</label>
+      <div class="row" style="margin-top:12px"><button id="makeBuild" class="main">Preview</button><button id="downloadBuild" hidden>Download</button><button id="saveBuild" hidden>Save to the game's folder</button></div>
+      <div id="buildSaid" role="status" style="margin-top:12px"></div>
+      <pre id="buildPreview" class="small" tabindex="0" aria-label="What the build says" hidden></pre>
+    </section>
+  </div>
 
   <section data-tab="Loot filter"><h2>Loot filter</h2>
     <p>Makes a copy of a filter that gets loud for drops that sell, and for gear that could beat yours. Your own filter is not changed.</p>
@@ -404,6 +413,7 @@ let turn = 0;  // Only the newest request may draw, so a slow answer cannot repl
 async function run(accept, picked) {  // `picked` when the choice was made on this page. Otherwise the server keeps the choice it has.
   const mine = ++turn;
   const plan = $("plan").value, character = $("character").value;
+  clearGameBuild(`${plan} ${character} ${JSON.stringify(goals)}`);
   if (!plan || !character) {
     document.body.classList.add("no-result");
     const how = el("a", "See how to add one", "go"); how.href = "#" + encodeURIComponent("Add build");
@@ -419,6 +429,7 @@ async function run(accept, picked) {  // `picked` when the choice was made on th
     if (mine !== turn) return;
     keepPlace(() => draw(r)); if (before && before !== r.modified) say("Your character was saved again, so this page is up to date with it.");
     shopStale = gemsStale = treesStale = true; if (tab === "Trees") drawTrees(); if (tab === "Shop") drawShop(); if (tab === "Gems") drawGems();
+    if (before && before !== r.modified) clearGameBuild();
     if (before && before !== r.modified && r.worse.length) ding();
     stamp = {plan, character, modified: r.modified};
   } catch (e) { if (mine !== turn) return; document.body.classList.add("no-result"); $("message").replaceChildren(notice("That did not work", [e.message], true)); }
@@ -506,6 +517,9 @@ $("sound").onclick = () => {
   sound = sound ? (sound.close(), null) : new AudioContext();
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();
 };
+$("makeBuild").onclick = () => busy($("makeBuild"), "Making", () => gameBuild());
+$("saveBuild").onclick = () => busy($("saveBuild"), "Saving", () => gameBuild(true));
+$("stages").onchange = clearGameBuild;
 $("make").onclick = () => busy($("make"), "Making", async () => {
   try {
     const r = await api("/api/filter", {plan:$("plan").value, character:$("character").value, filter:$("filter").value, goals});

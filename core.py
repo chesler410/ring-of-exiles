@@ -28,6 +28,7 @@ FILTER_CLASS = {
 }
 DEFENCES = {"energy_shield": "BaseEnergyShield", "armour": "BaseArmour", "evasion": "BaseEvasion"}
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
+ROLL = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")  # a range such as (41-45)
 NUMERALS = ["I", "II", "III", "IV", "V"]
 
 
@@ -53,7 +54,8 @@ def is_support(gem_id, data):
 
 
 def make_skill(gem_id, others, data):
-    return {"name": gem_name(gem_id, data), "supports": [gem_name(x, data) for x in others]}
+    """`ids` has the full ids, the skill's own first, because names alone cannot be written back to a .build file."""
+    return {"name": gem_name(gem_id, data), "supports": [gem_name(x, data) for x in others], "ids": [gem_id, *others]}
 
 
 def strip_markup(text):
@@ -61,8 +63,8 @@ def strip_markup(text):
     return text.replace("{", "").replace("}", "").strip()
 
 
-def parse_plan(raw, data):
-    """An in-game build plan: a .build file, or one the game synced from a build site."""
+def plan_content(raw):
+    """(wrapper, content) of an in-game build plan: a .build file, or one the game synced from a build site."""
     try:
         doc = json.loads(raw)
     except ValueError as error:
@@ -71,32 +73,45 @@ def parse_plan(raw, data):
     content = wrapper.get("content", wrapper) if isinstance(wrapper, dict) else {}
     if not isinstance(content, dict) or not (content.get("passives") or content.get("skills")):
         raise BuildError("That file has no passives or skills in it.")
+    return wrapper, content
+
+
+def parse_plan(raw, data):
+    wrapper, content = plan_content(raw)
     try:
         return read_plan(wrapper, content, data)
     except (AttributeError, KeyError, TypeError) as error:
         raise BuildError("That .build file is not laid out the way the game writes them.") from error
 
 
-def read_plan(wrapper, content, data):
-    def entry(x):
-        return {"id": x} if isinstance(x, str) else x
+def entry(x):
+    """A passive, skill or support is either an id or an object with one."""
+    return {"id": x} if isinstance(x, str) else x
 
+
+def plan_item(item):
+    """What one inventory hint asks for: a name on the first line, then modifiers."""
+    lines = [x.strip() for x in strip_markup(item.get("additional_text")).splitlines() if x.strip()]
+    unique = item.get("unique_name")
+    name = unique or (lines[0] if lines else "")
+    mods = [re.sub(r"^\d+\.\s+", "", x) for x in (lines if unique else lines[1:])]
+    return {"name": name, "base": name, "unique": bool(unique), "mods": mods}
+
+
+def read_plan(wrapper, content, data):
     skills = []
     for skill in map(entry, content.get("skills") or []):
         skills.append(make_skill(skill["id"], [entry(s)["id"] for s in skill.get("support_skills") or []], data))
     gear, charms = {}, 0
     for item in content.get("inventory_slots") or []:
-        lines = [x.strip() for x in strip_markup(item.get("additional_text")).splitlines() if x.strip()]
-        unique = item.get("unique_name")
-        name = unique or (lines[0] if lines else "")
+        wanted = plan_item(item)
         slot = item.get("inventory_id", "")
         if slot == "Flask1":
-            slot = "Mana Flask" if "mana" in name.lower() else "Life Flask"
+            slot = "Mana Flask" if "mana" in wanted["name"].lower() else "Life Flask"
         elif slot == "Charm1":
             charms += 1
             slot = f"Charm {charms}"
-        mods = [re.sub(r"^\d+\.\s+", "", x) for x in (lines if unique else lines[1:])]
-        gear[slot] = {"name": name, "base": name, "unique": bool(unique), "mods": mods}
+        gear[slot] = wanted
     author = content.get("author")
     if "@" in (author or ""):  # Mobalytics exports put the account's email address here
         author = None
@@ -234,6 +249,19 @@ def parse_pob(text, data, name="Path of Building import"):
     }
 
 
+def rolled(line, at=None):
+    """Path of Building writes a roll as {range:0.75}+(41-45)%, which is +44%. Without a range the text stays as it is."""
+    found = re.search(r"\{range:([\d.]+)\}", line)
+    at = float(found[1]) if found else at
+    if at is None:
+        return line
+
+    def value(match):
+        low, high = float(match[1]), float(match[2])
+        return f"{low + at * (high - low):.{max(len(x.partition('.')[2]) for x in match.groups())}f}"
+    return ROLL.sub(value, line)
+
+
 def parse_pob_item(text):
     lines = [x.strip() for x in text.splitlines() if x.strip()]
     start = next((i for i, x in enumerate(lines) if x.startswith("Rarity:")), None)
@@ -242,7 +270,7 @@ def parse_pob_item(text):
     name = lines[0] if lines else "Unknown"
     base = lines[1] if rarity in ("RARE", "UNIQUE") and len(lines) > 1 else name
     at = next((i for i, x in enumerate(lines) if x.startswith("Implicits:")), None)
-    mods = [re.sub(r"\{[^{}]*\}", "", x) for x in lines[at + 1:]] if at is not None else []
+    mods = [re.sub(r"\{[^{}]*\}", "", rolled(x)) for x in lines[at + 1:]] if at is not None else []
     return {"name": name, "base": base, "unique": rarity == "UNIQUE", "mods": [x for x in mods if x != "Corrupted"]}
 
 
@@ -307,14 +335,14 @@ def compare_passives(plan, mine, data):
 
 
 def mod_kind(mod):
-    return NUMBER.sub("#", mod).strip().lower()
+    return NUMBER.sub("#", rolled(mod, 0)).strip().lower()
 
 
 def mod_totals(mods):
-    """'+30% to Cold Resistance' becomes {'+#% to cold resistance': 30}. Repeated lines add up."""
+    """'+30% to Cold Resistance' becomes {'+#% to cold resistance': 30}. Repeated lines add up, and a range counts from its low end."""
     totals = {}
     for mod in (m for m in mods if not m.startswith("Grants Skill")):  # comes with the base, not a roll
-        numbers = [float(n) for n in NUMBER.findall(mod)]
+        numbers = [float(n) for n in NUMBER.findall(rolled(mod, 0))]
         totals[mod_kind(mod)] = totals.get(mod_kind(mod), 0) + (sum(numbers) / len(numbers) if numbers else 1)
     return totals
 
@@ -403,9 +431,9 @@ def rank_gaps(gems, gem_points, passives, gear, scores, stats, weights):
     """Each gap is worth the weighted points it loses, divided by effort so cheap fixes rise."""
     gaps = []
 
-    def add(area, title, detail, loss, cost):
+    def add(area, title, detail, loss, cost, about=None):
         if loss > 0:
-            gaps.append({"area": area, "title": title, "detail": detail, "cost": cost,
+            gaps.append({"area": area, "title": title, "detail": detail, "cost": cost, "about": about,
                          "rank": round(loss / EFFORT[cost], 3)})
 
     for row in gems:
@@ -417,7 +445,7 @@ def rank_gaps(gems, gem_points, passives, gear, scores, stats, weights):
         if row["extra"] and steps:
             steps.append("Not in the plan: " + ", ".join(row["extra"]))
         title = f"Fix {row['name']} supports" if row["have"] else f"Add {row['name']}"
-        add("gems", title, ". ".join(steps), weights["gems"] * row["lost"] / max(1, gem_points), "gem")
+        add("gems", title, ". ".join(steps), weights["gems"] * row["lost"] / max(1, gem_points), "gem", row["name"])
     if passives["off_plan_count"]:
         named = ", ".join(passives["off_plan"][:4])
         upcoming = ", ".join(passives["next"][:3]) or "nothing left"
@@ -429,7 +457,7 @@ def rank_gaps(gems, gem_points, passives, gear, scores, stats, weights):
         add("gear", f"{row['label']}: {row['score']}% of the ideal item",
             "Look for: " + "; ".join((row["missing"] + row["low"])[:4]) if row["missing"] or row["low"]
             else "Same modifiers, higher rolls",
-            weights["gear"] * (100 - row["score"]) / 100 / len(gear), "gear")
+            weights["gear"] * (100 - row["score"]) / 100 / len(gear), "gear", row["slot"])
     for area, title in (("resistances", "Resistances are under 75%"), ("mana", "Mana is under its goals"),
                         ("spirit", "Spirit is under its goal")):
         short = [s for s in stats if s["area"] == area and s["have"] < s["goal"]]

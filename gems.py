@@ -41,10 +41,9 @@ def advise(skill, character, strongest):
         row["call"] = "low" if not helps else "choice" if cost > COSTLY and row["share"] < 0.05 else "level"
     if following:
         missing = following["missing"] if isinstance(following["missing"], list) else []
-        if following["needs"] > character:
-            row["next"] = f"Gem level {skill['top'] + 1} needs character level {following['needs']}."
-        elif missing:
-            row["next"] = f"Gem level {skill['top'] + 1} needs {' and '.join(missing)}."
+        needs = [f"character level {following['needs']}"] * (following["needs"] > character) + missing
+        if needs:
+            row["next"] = f"Gem level {skill['top'] + 1} needs {' and '.join(needs)}."
     row["supports"] = []
     for support in skill["supports"] if isinstance(skill["supports"], list) else []:
         without = support["without"]
