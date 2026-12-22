@@ -1,7 +1,9 @@
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest import mock
 
 import core
@@ -38,6 +40,17 @@ class Commands(unittest.TestCase):
     def test_a_failure_is_one_plain_line(self):
         code, _, err = self.run_command("check", analyze=mock.Mock(side_effect=core.BuildError("No build yet.")))
         self.assertEqual((code, err), (1, "No build yet.\n"))
+
+    def test_a_game_build_goes_to_a_new_file_and_to_the_game_only_when_asked(self):
+        make = mock.Mock(return_value={"text": "{}", "preview": "p", "saved": None})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.build"
+            code, out, _ = self.run_command("build", "--file", str(path), game_build=make)
+            self.assertEqual((code, out, path.read_text()), (0, {"preview": "p", "saved": None}, "{}"))
+            self.assertEqual((make.call_args[0][0]["save"], make.call_args[0][0]["stages"]), (False, False))
+            self.assertEqual(self.run_command("build", "--file", str(path), game_build=make)[0], 1)
+        self.run_command("build", "--save", game_build=make)
+        self.assertTrue(make.call_args[0][0]["save"])
 
     def test_setup_answers_keep_their_kind(self):
         save = mock.Mock(return_value={})

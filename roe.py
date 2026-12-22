@@ -111,6 +111,15 @@ def atlas(options):
     return {**view, "trees": [{k: v for k, v in t.items() if k != "map"} for t in view["trees"]]}
 
 
+def game_build(options):
+    """The in-game build as a preview. The file itself is only written where it is asked for."""
+    made = server.game_build({**body(options, partly=True), "stages": options.stages, "save": options.save})
+    if options.file:
+        with open(options.file, "x", encoding="utf-8", newline="\n") as handle:  # never over a file that is there
+            handle.write(made["text"])
+    return {k: v for k, v in made.items() if k != "text"}
+
+
 def import_build(options):
     return server.import_build({"role": options.role, "name": options.name or "", "text": options.link or read_text(options.file)})
 
@@ -127,6 +136,7 @@ COMMANDS = {
     "shop": (lambda o: server.shopping({**body(o), "budget": o.budget, "strict": o.strict}), "trade site searches, weakest slot first"),
     "tree": (passive_tree, "which passive points to take next, and which are off the plan"),
     "atlas": (atlas, "the cheapest way to the atlas points you want"),
+    "build": (game_build, "a build for the game's own planner: next points, gem swaps and gear notes for this character"),
     "filter": (make_filter, "write the Ring of Exiles loot filter"),
     "prices": (lambda o: server.prices(), "currency, rune, essence and gem prices"),
     "import": (import_build, "add a build or character from a code, a pobb.in link or a file"),
@@ -138,8 +148,8 @@ def parser():
     top = argparse.ArgumentParser(prog="roe.py", description="Ring of Exiles from the command line. Prints JSON.")
     commands = top.add_subparsers(dest="command", required=True)
     made = {name: commands.add_parser(name, help=text) for name, (_, text) in COMMANDS.items()}
-    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree"}:
-        more = ', or "none" if it is not listed' if name in ("assess", "answer") else ""
+    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree", "build"}:
+        more = ', or "none" if it is not listed' if name in ("assess", "answer", "build") else ""
         made[name].add_argument("--plan", help="id or part of the name; the last one used if left out" + more)
         made[name].add_argument("--character", help="id or part of the name; the last one used if left out" + more)
     made["setup"].add_argument("answers", nargs="*", metavar="name=value")
@@ -159,6 +169,9 @@ def parser():
     made["import"].add_argument("--link", help="a pobb.in link, instead of a file")
     made["shop"].add_argument("--budget", type=int)
     made["shop"].add_argument("--strict", choices=("easy", "normal", "strict"), default="normal")
+    made["build"].add_argument("--file", help="also write it to this new file")
+    made["build"].add_argument("--save", action="store_true", help="also put it in the game's BuildPlanner folder, as Ring of Exiles.build")
+    made["build"].add_argument("--stages", action="store_true", help="give each coming passive its level as a level range. Not checked in game")
     made["filter"].add_argument("--base", help="the filter to start from; the one the game uses if left out")
     return top
 

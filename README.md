@@ -12,6 +12,8 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 - **Is this item better?** Copy an item in game, paste it, and Path of Building 2 does the sums. Put it on, press one button, and everything counts it.
 - **Gems:** what to level, and what each support really adds.
 - **Trees:** your next passive points in order, and the shortest way to the atlas points you want. Each atlas tree can say which guide or plan it follows. The atlas masters are there too.
+- **Into the game:** makes a file for the game's own Build Planner from your save and your plan, with your next points, gem swaps and what to look for in each
+  slot. How it looks in game has not been checked yet.
 - **Shop:** trade site searches for your weakest slots, in the currency you choose.
 - **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
 
@@ -61,7 +63,8 @@ Your builds, settings and answers stay in the `cache` folder on your PC. Do not 
 league names and prices, and opens a pobb.in link if you paste one. It sends no character data. Its trade links contain the stats to search
 for, and go out only when you click them.
 
-It writes into the game's folder only when you make a filter: one file called `Ring of Exiles.filter`, and the sound files it uses.
+It writes into the game's folder only when you make a filter or press **Save to the game's folder**: `Ring of Exiles.filter` with the sound files it
+uses, and `Ring of Exiles.build`.
 
 ## Made possible by
 

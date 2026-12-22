@@ -97,7 +97,7 @@ Terms: https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ### Looks fine
-- **Writing a `.filter` file and reading `.build` files.** GGG documents both formats for this: "Some features of the game can use files that can be
+- **Writing a `.filter` file, and reading and writing `.build` files.** GGG documents both formats for this: "Some features of the game can use files that can be
   created manually or by tools." Builds: "Designed for players to import builds from third-party sources".
   https://www.pathofexile.com/developer/docs/game
 - **A free tool.** The limit is commercial: "we cannot allow our Intellectual Property to be used to generate commercial revenue." No ads, no paid tier.
@@ -126,7 +126,7 @@ Terms: https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy
 ### Do not do
 - Call the trade site's internal API, sign in for the user, or ask for POESESSID. "It is against our Terms of Use (section 7i) to reverse-engineer
   endpoints outside of this documentation."
-- Automate key presses, write to any game file except our own `.filter`, or read game memory.
+- Automate key presses, write to any game file except our own `.filter` and `.build`, or read game memory.
 - Use GGG's character API until registered. Today: "We are currently unable to process new applications."
 
 ## Not verified

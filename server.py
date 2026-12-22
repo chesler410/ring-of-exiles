@@ -1,7 +1,7 @@
 """Ring of Exiles: a local page that compares your PoE2 character with a build plan. Run: python server.py
 
 Listens on this PC only. It reads files the game and Path of Building 2 already save, and fetches public game data
-and prices. It never signs in anywhere, and it only writes to its own cache folder and "Ring of Exiles.filter".
+and prices. It never signs in anywhere, and it only writes to its own cache folder, "Ring of Exiles.filter" and, when asked, "Ring of Exiles.build".
 """
 import hashlib
 import json
@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import assess
+import builds
 import core
 import gems
 import item_check
@@ -149,7 +150,8 @@ def file_id(path):
 def plan_files():
     folders = [(GAME / "OnlineBuildPlans", "*.json", "synced in game"), (GAME / "BuildPlanner", "*.build", "local file"),
                (IMPORTS, "plan-*.*", "imported")]
-    return [(p, where) for folder, pattern, where in folders if folder.exists() for p in folder.glob(pattern)]
+    found = [(p, where) for folder, pattern, where in folders if folder.exists() for p in folder.glob(pattern)]
+    return [x for x in found if not builds.ours(x[0].read_text(encoding="utf-8", errors="replace"))]  # made from one of the others
 
 
 def character_files():
@@ -379,12 +381,19 @@ def compare(body):
     plan_path = pick(plan_files(), body.get("plan"))
     mine_path = pick(character_files(), body.get("character"))
     plan, mine = read_build(plan_path, data), read_character(mine_path, data)
+    result, goals = compare_builds(body, plan, mine)
+    result["worn"] = worn_list(mine_path)
+    return plan, mine_path, result, goals
+
+
+def compare_builds(body, plan, mine):
+    data = game_data()
     build = assess_build(body, plan, mine)
     goals = {k: v["value"] for k, v in build["goals"].items()} | own_goals(body)
     goals = {k: v for k, v in goals.items() if v}
     result = core.analyze(plan, mine, data, goals, build["weights"]["areas"])
-    result["build"], result["worn"] = build, worn_list(mine_path)
-    return plan, mine_path, result, goals
+    result["build"] = build
+    return result, goals
 
 
 def analyze(body):
@@ -439,6 +448,8 @@ def import_build(body):
     if text.startswith("{"):
         if role == "character":
             raise core.BuildError("A .build file is a plan. Your character has to come from Path of Building 2.")
+        if builds.ours(text):
+            raise core.BuildError("That build was made here from another one. Follow the one it was made from.")
         core.parse_plan(text, data)
         suffix = ".build"
     else:
@@ -544,6 +555,32 @@ def tree(body):
     return trees.passive_view(plan, read_character(path, data), passive_tree(item_check.INSTALL), character_text(path)[0])
 
 
+def game_build(body):
+    """A build for the game's own planner, from the newest save and the plan. Only `save` writes it to the game's folder."""
+    if not body.get("character"):
+        raise core.BuildError("Add your character first. The Add build tab has the steps.")
+    data, mine_path = game_data(), pick(character_files(), body["character"])
+    plan_path = pick(plan_files(), body["plan"]) if body.get("plan") else None
+    mine = read_character(mine_path, data)
+    plan = read_build(plan_path, data) if plan_path else None
+    content = core.plan_content(plan_path.read_text(encoding="utf-8"))[1] if plan_path and plan_path.suffix != ".xml" else {}
+    result, _ = compare_builds(body, plan or mine, mine)
+    view = nodes = report = None
+    notes = []
+    try:
+        passives = passive_tree(item_check.INSTALL)
+        view, nodes = trees.passive_view(plan or mine, mine, passives, character_text(mine_path)[0]), passives["nodes"]
+    except core.BuildError as error:
+        notes.append(f"No walking order for the passives. {error}")
+    try:
+        report = gem_report(body)
+    except core.BuildError as error:
+        notes.append(f"No gem levels or damage figures, because Path of Building could not work them out. {error}")
+    when = time.strftime("%Y-%m-%d", time.localtime(mine_path.stat().st_mtime))
+    out = builds.make(plan, content, mine, result, data, view, nodes, report, when, bool(body.get("stages")))
+    return {**out, "notes": notes + out["notes"], "saved": str(builds.save(out["text"], GAME)) if body.get("save") else None}
+
+
 ATLAS = {}  # the loaded atlas tree, because reading it takes a moment
 
 
@@ -600,7 +637,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
 POST = {"/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
         "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
-        "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas, "/api/masters": atlas_masters}
+        "/api/wear": wear, "/api/game-build": game_build, "/api/tree": tree, "/api/atlas": atlas, "/api/masters": atlas_masters}
 
 
 class Handler(BaseHTTPRequestHandler):
