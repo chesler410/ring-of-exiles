@@ -69,6 +69,17 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.result["scores"]["gems"], 62)  # 2 + 0.5 of 4
         self.assertEqual(self.result["extra_skills"], [])  # the disabled Comet group is ignored
 
+    def test_the_real_roll_is_worked_out_and_a_planned_range_counts_from_its_low_end(self):
+        item = core.parse_pob_item("Rarity: RARE\nDoom Crown\nAncestral Tiara\nImplicits: 0\n"
+                                   "{tags:life}{range:0.421}+(140-159) to maximum Life\n{range:0.5}Regenerate (1.5-2) Life\n+(1-3) to Spirit")
+        self.assertEqual(item["mods"], ["+148 to maximum Life", "Regenerate 1.8 Life", "+(1-3) to Spirit"])
+        self.assertEqual(core.mod_totals(["+(40-44)% to Cold Resistance", "Adds 1 to (28-32) Damage"]),
+                         {"+#% to cold resistance": 40, "adds # to # damage": 14.5})
+
+    def test_full_gem_ids_are_kept_with_the_names(self):
+        self.assertEqual(self.plan["skills"][0]["ids"], ["Metadata/Items/Gems/SkillGemIceNova", "Metadata/Items/Gems/SupportGemAreaTwo",
+                                                         "Metadata/Items/Gem/SupportGemEcho"])
+
     def test_passives_use_the_active_spec_and_skip_free_and_unknown_nodes(self):
         info = self.result["passives"]
         self.assertEqual((info["spent"], info["on_plan"], self.result["unmapped"]), (2, 1, 1))

@@ -30,6 +30,8 @@ class Gems(unittest.TestCase):
         self.assertIn("character level 66", gems.advise(skill(), 65, "Nova")["next"])
         row = gems.advise(skill(following={"needs": 36, "missing": ["37 Dex"]}), 65, "Nova")
         self.assertEqual((row["call"], row["next"]), ("wait", "Gem level 2 needs 37 Dex."))
+        both = gems.advise(skill(following={"needs": 66, "missing": ["120 Int"]}), 65, "Nova")["next"]
+        self.assertEqual(both, "Gem level 2 needs character level 66 and 120 Int.")
 
     def test_helpers_are_judged_by_the_strongest_skill(self):
         row = gems.advise(skill(name="Curse", helper=True, without=numbers(best=800)), 65, "Nova")
