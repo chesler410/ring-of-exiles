@@ -69,7 +69,8 @@ Finish with one thing to do next, not a list of everything. Do not repeat the in
 | "I put it on" | `wear "<slot>" <file>` with the same item text. It counts until their next save. `wear "<slot>" --off` undoes it |
 | What to shop for | `shop --budget <amount>`, then give the links, weakest slot first. The budget is the total, split across the slots |
 | Which gems to level or swap | `gems` |
-| What a skill or support does, what gives something, what fits | `ask "ready stance"`, `ask "supports for cyclone"`. Say how new `source` is. `nothing` means the data has no answer, so do not fill in your own |
+| What a skill or support does, what gives something, what fits | `ask "ready stance"`, `ask "supports for cyclone"`. Add `--character` for what they can use now. Say how new `data` is. The kind `none` means the data has no answer, so do not fill in your own |
+| Which supports to use now, also on a new character without a plan | `supports`, with `--add "charged slash"` for a skill the save lacks and `--tier 2` for the best uncut support gem they have. A `gain` of null means it cannot be calculated, not that it is bad. Say that `sockets_assumed` and `support_level` are assumptions |
 | Which passive to take | `tree`, then the next few `steps` |
 | The plan inside the game | `build` shows it. Ask before `build --save`, which puts it in the game's BuildPlanner folder. How it looks in game is not checked |
 | Atlas help | `atlas --find "<words>"` for ids, then `atlas --targets <ids>`. Use `--taken <ids>` for what they have |

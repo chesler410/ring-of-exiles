@@ -124,9 +124,17 @@ class Commands(unittest.TestCase):
         self.assertEqual([x["id"] for x in self.run_command("atlas", "--find", "storm", atlas=atlas)[1]], ["7"])
 
     def test_a_question_needs_no_quotes(self):
-        with mock.patch.object(roe.lookup, "ask", return_value={"kind": "nothing"}) as ask:
-            self.assertEqual(self.run_command("ask", "supports", "for", "cyclone", "--level", "12", "--weapon", "sword")[1], {"kind": "nothing"})
-        ask.assert_called_once_with("supports for cyclone", 12, "sword", None, None)
+        ask = mock.Mock(return_value={"kind": "none"})
+        self.assertEqual(self.run_command("ask", "supports", "for", "cyclone", "--level", "12", "--weapon", "sword", ask=ask)[1], {"kind": "none"})
+        ask.assert_called_once_with({"question": "supports for cyclone", "level": 12, "weapon": "sword", "tag": None, "kind": None})
+        self.run_command("ask", "war", "banner", "--character", "mine", ask=ask, keep_choice=mock.Mock())
+        self.assertEqual({k: ask.call_args[0][0][k] for k in ("question", "character", "plan")},
+                         {"question": "war banner", "character": "c1", "plan": "p2"})
+
+    def test_supports_can_count_a_skill_the_save_lacks(self):
+        make = mock.Mock(return_value={})
+        self.run_command("supports", "--add", "charged slash", "--tier", "2", first_supports=make)
+        self.assertEqual({k: make.call_args[0][0][k] for k in ("character", "add", "tier")}, {"character": "c1", "add": ["charged slash"], "tier": 2})
 
     def test_the_filter_starts_from_the_one_in_use(self):
         make = mock.Mock(return_value={})

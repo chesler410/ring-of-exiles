@@ -8,7 +8,6 @@ import sys
 import urllib.error
 
 import core
-import lookup
 import server
 
 
@@ -63,6 +62,12 @@ def read_text(path):
             return handle.read()
     except FileNotFoundError as error:
         raise core.BuildError(f"There is no file called {path}.") from error
+
+
+def ask(options):
+    """Needs nothing else. A named character or plan adds what the player has and can use."""
+    context = body(options, partly=True) if options.character or options.plan else {}
+    return server.ask({**context, "question": " ".join(options.question), **{k: getattr(options, k) for k in ("level", "weapon", "tag", "kind")}})
 
 
 def setup(options):
@@ -142,7 +147,8 @@ COMMANDS = {
     "item": (lambda o: server.compare_item({**body(o), "item": read_text(o.file)}), "is this item better? Reads item text copied in game"),
     "wear": (wear, "count an item as worn until the next Path of Building save"),
     "gems": (lambda o: server.gem_report(body(o)), "what to level, and what each support adds"),
-    "ask": (lambda o: lookup.ask(" ".join(o.question), o.level, o.weapon, o.tag, o.kind), "look up skills and supports in the game data, in plain words"),
+    "ask": (ask, "look up skills and supports in the game data, in plain words"),
+    "supports": (lambda o: server.first_supports({**body(o, partly=True), "add": o.add, "tier": o.tier}), "which supports to put in each skill now, for any build"),
     "shop": (lambda o: server.shopping({**body(o), "budget": o.budget, "strict": o.strict}), "trade site searches, weakest slot first"),
     "tree": (passive_tree, "which passive points to take next, and which are off the plan"),
     "atlas": (atlas, "the cheapest way to the atlas points you want"),
@@ -159,8 +165,8 @@ def parser():
     top = argparse.ArgumentParser(prog="roe.py", description="Ring of Exiles from the command line. Prints JSON.")
     commands = top.add_subparsers(dest="command", required=True)
     made = {name: commands.add_parser(name, help=text) for name, (_, text) in COMMANDS.items()}
-    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree", "build"}:
-        more = ', or "none" if it is not listed' if name in ("assess", "answer", "build") else ""
+    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree", "build", "ask", "supports"}:
+        more = ', or "none" if it is not listed' if name in ("assess", "answer", "build", "supports") else ""
         made[name].add_argument("--plan", help="id or part of the name; the last one used if left out" + more)
         made[name].add_argument("--character", help="id or part of the name; the last one used if left out" + more)
     made["setup"].add_argument("answers", nargs="*", metavar="name=value")
@@ -169,6 +175,8 @@ def parser():
     made["ask"].add_argument("--weapon", help="only skills for this weapon, such as sword")
     made["ask"].add_argument("--tag", help="only gems with this tag, such as lightning")
     made["ask"].add_argument("--kind", choices=("skill", "support"))
+    made["supports"].add_argument("--add", action="append", default=[], metavar="SKILL", help="a skill the save does not have yet; can be repeated")
+    made["supports"].add_argument("--tier", type=int, help="the highest uncut support gem level you have; that of your best support if left out")
     made["answer"].add_argument("question", help="the id of the question")
     made["answer"].add_argument("value", nargs="?", help="one of the options it offers")
     made["answer"].add_argument("--undo", action="store_true", help="take the answer back")

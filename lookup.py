@@ -10,6 +10,7 @@ import json
 import re
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 import core
@@ -18,7 +19,6 @@ import item_check
 CACHE = Path(__file__).parent / "cache" / "gem-lookup.json"
 LOCK = threading.Lock()
 KEPT = {}  # the data in memory, with the state of the files it came from
-SHOWN = 400  # the most gems in one section
 NOTHING = "Nothing in the gem data matches that. It covers skills and supports, not passives, items or monsters."
 
 HOW = {"uncut": "Made from an uncut gem", "item": "Comes from an item", "passive": "Comes from a passive", "lineage": "A lineage support, not made from an uncut gem",
@@ -39,7 +39,11 @@ CUES = [("gives", r"grant(?:s|ing)?|gain(?:s|ing|ed)?|generat(?:e|es|ing|ed)|pla
                  r"for each|if you have|when(?:ever)? (?:you|they)|against|bypass\w*|removes?|detonat\w+|charges|hitting an?")]
 CUE = re.compile("|".join(rf"\b(?P<{name}>{words})\b" for name, words in CUES))
 TRIGGER = re.compile(r"\b(?:when|whenever|while|if|after|on)(?: \w+){0,3} $")  # "when you gain it" is about having it, not giving it
-ROLES = {"gives": "Gives it", "uses": "Does more with it, or uses it up", "works": "Supports skills that do", "mentions": "Also mentions it"}
+KEYWORD = re.compile(r"(?<=[a-z,] )[A-Z][a-z]+(?: [A-Z][a-z]+)*")  # the game writes its own terms with capitals, such as Ready Stance
+ATTRIBUTES = {"str": "Strength", "dex": "Dexterity", "int": "Intelligence"}
+# What a support is for, from the words in its own text.
+PURPOSE = {"damage": r"\bdamage\b", "speed": r"\bspeed\b|cooldown", "area": r"area of effect|\bradius\b", "life": r"\blife\b|\bleech", "mana": r"\bmana\b|\bcosts?\b"}
+ROLES = ("gives", "uses", "works", "mentions")  # "works" is a support for skills that give or use it
 
 
 # ---------------------------------------------------------------- loading
@@ -105,6 +109,7 @@ def prepare(kept):
             lines += [" ".join(x.split()) for part in effect["parts"] for x in (part["text"] or [[]])[0]]
         gem["lines"] = list(dict.fromkeys(x for x in lines if x))
     kept["gems"].sort(key=order)
+    kept["keywords"] = [x for x, n in Counter(x for g in kept["gems"] for x in {y for z in g["lines"] for y in KEYWORD.findall(z)}).items() if n > 1]
     return kept
 
 
@@ -210,8 +215,9 @@ def card(gem, why=""):
     first = (effect_of(gem)["levels"] or [{}])[0]
     return {"id": gem["id"], "name": gem["name"], "kind": "support" if gem["support"] else "skill", "type": gem["type"], "tags": gem["tags"],
             "weapon": gem.get("weapon"), "tier": gem["tier"] or None, "from_level": first_level(gem), "how": gem["how"], "how_text": HOW[gem["how"]],
-            "colour": {1: "red", 2: "green", 3: "blue"}.get(gem.get("colour")), "group": gem.get("category"), "cost_more": first.get("cost_more"),
-            "text": text, "why": why}
+            "group": gem.get("category"), "cost_more": first.get("cost_more"),
+            "attribute": {1: "Strength", 2: "Dexterity", 3: "Intelligence"}.get(gem.get("colour")) if gem["support"] else None,
+            "text": text, "why": why or None}
 
 
 def damage(effect, index, number):
@@ -223,8 +229,8 @@ def damage(effect, index, number):
     return round(100 * (row[index] or 1), 1) if any(row) else None  # a level with no number means 100%
 
 
-def detail(gem, level=None):
-    """Everything about one gem. With a character level, `usable` is the highest gem level it can use."""
+def detail(gem):
+    """Everything about one gem, with what each gem level asks for and does."""
     main, parts = effect_of(gem), []
     for effect in gem["effects"]:
         for number, part in enumerate(effect["parts"]):
@@ -241,18 +247,40 @@ def detail(gem, level=None):
             "parts": [x for x in shown if x["damage_percent"] or x["damage_text"]]}.items() if v is not None})
     if gem["support"]:
         rows = []
-    # Spirit and cost can sit on another part of the gem, such as a banner's.
-    others = [e["levels"][0] for e in gem["effects"] if e["levels"]]
-    return {**card(gem), "attributes": gem["attributes"], "spirit": next((x["spirit"] for x in others if x.get("spirit")), None),
-            "cast_time": main.get("cast_time"), "parts": parts, "levels": rows, "needs": [w for _, w in terms(main["require"])],
-            "never": [w for _, w in terms(main["exclude"])],
-            "usable": max((r["level"] for r in rows if r["needs_level"] <= level), default=None) if level else None}
+    return {**card(gem), "attributes": gem["attributes"], "spirit": spirit(gem),
+            "cast_time": main.get("cast_time"), "parts": parts, "levels": rows}
 
 
-def section(name, title, found):
-    """`count` is all of them, `items` the first ones. Versions of one gem that say the same, such as Sword Slash, are shown once."""
-    found = list({(g["name"], g["how"], why): (g, why) for g, why in reversed(found)}.values())[::-1]
-    return {"id": name, "title": title, "count": len(found), "items": [card(g, why) for g, why in found[:SHOWN]]}
+def status(gem, mine, plan):
+    """What the player's own character and plan say about a gem: a list of {type, text}. Types are plan, have, now, later and unknown.
+    Without a character there is little to say, and nothing is assumed."""
+    out = []
+    planned = (plan or {}).get(gem["id"])
+    if planned:
+        out.append({"type": "plan", "text": "In your plan" + (f" from level {planned['from']}" if planned.get("from") else "")})
+    if mine and gem["id"] in mine["gems"]:
+        return [*out, {"type": "have", "text": "You have this"}]
+    if gem["how"] != "uncut":
+        return [*out, {"type": "unknown", "text": HOW[gem["how"]]}]
+    if gem["support"]:
+        return [*out, {"type": "unknown", "text": f"Needs an uncut support gem of level {gem['tier']} or higher"}]
+    if not mine:
+        return out
+    row = next((x for x in effect_of(gem)["levels"] if x["level"] == max(1, gem["tier"])), {"needs": 0})
+    if row["needs"] > mine["level"]:
+        return [*out, {"type": "later", "text": f"Later: needs level {row['needs']}, you are {mine['level']}"}]
+    wants = [(needed(row["needs"], share), mine.get(k), ATTRIBUTES[k]) for k, share in gem["attributes"].items()]
+    wants.append((spirit(gem), mine.get("spirit"), "Spirit"))
+    short = [f"{want:g} {what}, you have {have:g}" for want, have, what in wants if want and have is not None and want > have]
+    allowed = {w for e in gem["effects"] if e["active"] for w in e["weapons"]}
+    if mine.get("weapons") is not None and allowed and not allowed & set(mine["weapons"]):
+        short.append("another weapon")
+    return [*out, {"type": "later", "text": "Not yet: needs " + " and ".join(short)} if short else {"type": "now", "text": "You can use this now"}]
+
+
+def spirit(gem):
+    """The Spirit it keeps reserved. It can sit on another part of the gem, such as a banner's."""
+    return next((e["levels"][0]["spirit"] for e in gem["effects"] if e["levels"] and e["levels"][0].get("spirit")), None)
 
 
 # ---------------------------------------------------------------- reading a question
@@ -309,25 +337,29 @@ def role(line, topic):
 
 def singular_kept(word):
     """Singular for topic words only: verbs such as grants keep their form, because the cues list both."""
-    return word if CUE.fullmatch(word) and word != "charges" else singular(word)
+    return word if word == "this" or CUE.fullmatch(word) and word != "charges" else singular(word)
 
 
-def topic_sections(topic, gems, only=None):
-    """Gems whose own text has the topic, by how they use it."""
+def roles_of(gem, topic):
+    """{role: sentence} for one gem and one keyword, in its simple form."""
+    roles = {}
+    for effect in gem["effects"]:  # Bloodied Blade comes with a skill called Ready Stance
+        if effect["id"] != gem["main"] and effect["active"] and simple(effect["name"]) == topic != simple(gem["name"]):
+            roles["gives"] = f"Comes with {effect['name']}."
+    for line in gem["lines"]:
+        kind = role(line, topic)
+        if kind and (kind not in roles or roles[kind].startswith("Comes with")):
+            roles[kind] = line
+    strong = {k: v for k, v in roles.items() if k in ("gives", "uses")}
+    return strong or dict(list(roles.items())[:1])
+
+
+def sorted_roles(topic, gems):
     found = {name: [] for name in ROLES}
     for gem in gems:
-        roles = {}
-        for effect in gem["effects"]:  # Bloodied Blade comes with a skill called Ready Stance
-            if effect["id"] != gem["main"] and effect["active"] and simple(effect["name"]) == topic != simple(gem["name"]):
-                roles["gives"] = f"Comes with {effect['name']}."
-        for line in gem["lines"]:
-            kind = role(line, topic)
-            if kind and (kind not in roles or roles[kind].startswith("Comes with")):
-                roles[kind] = line
-        for kind in roles if roles.keys() & {"gives", "uses"} else list(roles)[:1]:
-            if kind in ("gives", "uses") or not roles.keys() & {"gives", "uses"}:
-                found[kind].append((gem, roles[kind]))
-    return [section(k, ROLES[k], v) for k, v in found.items() if v and (not only or k == only)]
+        for kind, line in roles_of(gem, topic).items():
+            found[kind].append((gem, line))
+    return found
 
 
 def read_filters(tokens):
@@ -368,79 +400,130 @@ USES = re.compile(r"^(?:what|which|how)(?: \w+){0,3}? (?:uses?|consumes?|needs?|
 ABOUT = re.compile(r"^(?:what (?:is|are|does)|whats|tell me about|explain|how does|show me|show)(?: a| an| the)? (?P<topic>.+?)(?: do| work)?$")
 
 
-def ask(question="", level=None, weapon=None, tag=None, kind=None):
-    """The answer to a question in plain words, ready for JSON. `level` is the character's.
-    `answer` is a sentence, `gem` the details when one gem was meant, `sections` the lists. `kind` says which it is:
-    gem, supports, fit, topic, list or nothing. `near` has gem names spelled almost like the question."""
+def ask(question="", level=None, weapon=None, tag=None, kind=None, mine=None, plan=None):
+    """The answer to a question in plain words, ready for JSON. `level`, `weapon`, `tag` and `kind` leave gems out.
+    `mine` and `plan` (from server.ask_context) only add what the player has, can use now, or plans to use.
+
+    Always there: kind, title, say, status, data, character. The rest depends on kind:
+    skill (also one support), supports, fit, keyword, list or none. A field the data cannot fill is null."""
     data = load()
-    tokens = words(question or "")
     if len(question or "") > 200:
         raise core.BuildError("Keep the question under 200 letters.")
-    said, tokens = read_filters(tokens)
+    said, tokens = read_filters(words(question or ""))
     level = level or said.get("level")
     filters = {k: v for k, v in (("level", level), ("weapon", weapon), ("tag", tag), ("kind", kind)) if v}
-    gems = sift(data["gems"], **filters) if filters else data["gems"]
-    out = {"question": question or "", "filters": filters, "source": data["source"], "kind": "nothing", "answer": NOTHING, "gem": None,
-           "sections": [], "near": []}
     if not tokens and not filters:
         raise core.BuildError("Type a skill, a support, or something a skill does, such as Ready Stance.")
-    text = " ".join(tokens)
-    return {**out, **(answer(text, data["gems"], gems, level, filters) or near(text, data["gems"], filters))}
+    mine, plan = own(data, mine, plan)
+    gems, text = sift(data["gems"], **filters) if filters else data["gems"], " ".join(tokens)
+    found = answer(text, data, gems, filters) or nothing(question or "", text, data, filters)
+    kind, title, say = found.pop("kind"), found.pop("title"), found.pop("say")
+    by_id = {g["id"]: g for g in data["gems"]}
+    parts = [x for value in [found, *found.values()] for x in (value if isinstance(value, list) else [value])]
+    label([x for x in parts if isinstance(x, dict) and x.get("id") in by_id], by_id, mine, plan)
+    if kind == "supports":
+        planned(found, plan, mine)
+    return {**frame(kind, title, say, data, mine), "status": found.get("status", []), "question": question or "", "filters": filters, **found}
 
 
-def near(text, gems, filters):
-    names = {g["name"].lower(): g["name"] for g in gems}
-    found = [names[x] for x in difflib.get_close_matches(text, names, 5, 0.75)]
-    return {"near": found, **({"answer": "Nothing matches that with these filters."} if filters else {})}
+def own(data, mine, plan):
+    """The same with the gem ids used here. Saves write SkillGemChainSupport where plans and the game write SupportGemChain.
+    mine: {"level", "saved", "str", "dex", "int", "spirit", "weapons", "gems": [ids]}. plan: {skill id: {"from": level, "supports": [ids]}}."""
+    ids = {core.gem_key(g[k]): g["id"] for g in data["gems"] for k in ("game_id", "id") if g.get(k)}
+
+    def known(values):
+        return [ids[core.gem_key(x)] for x in values if core.gem_key(x) in ids]
+    rows = {i: {**v, "supports": known(v.get("supports", []))} for k, v in (plan or {}).items() for i in known([k])}
+    for row in list(rows.values()):  # a support is in the plan from the level of its first skill
+        for support in row["supports"]:
+            rows.setdefault(support, {"from": row.get("from"), "supports": []})
+    return mine and {**mine, "gems": known(mine["gems"])}, rows
 
 
-def answer(text, every, gems, level, filters):
-    """The parts of the answer that are not empty, or None. `every` is all gems, `gems` only those that pass the filters."""
+def frame(kind, title, say, data, mine):
+    """What every answer has, so the page can always say how fresh it is."""
+    origin = data["source"]
+    return {"kind": kind, "title": title, "say": say, "status": [], "data": {"name": origin["name"], "version": origin["version"], "date": origin.get("data_changed")},
+            "character": {"level": mine["level"], "saved": mine.get("saved")} if mine else None}
+
+
+def label(cards, by_id, mine, plan):
+    """Puts the player's own status on every gem."""
+    for x in cards:
+        x["status"] = status(by_id[x["id"]], mine, plan)
+        x["plan_from"] = (plan.get(x["id"]) or {}).get("from")
+
+
+def planned(found, plan, mine):
+    """Splits supports into the plan's own and the others, and adds up the attributes the plan's ask for."""
+    wanted = (plan.get(found["skill"]["id"]) or {}).get("supports", [])
+    chosen = sorted((x for x in found["supports"] if x["id"] in wanted), key=lambda x: wanted.index(x["id"]))
+    total = Counter(x["attribute"] for x in chosen if x["attribute"])
+    found["in_plan"] = chosen
+    found["others"] = [x for x in found.pop("supports") if x not in chosen]
+    found["others_count"] = len(found["others"])
+    found["attribute_total"] = [{"attribute": name, "needs": 5 * n, "have": (mine or {}).get(key)} for key, name in ATTRIBUTES.items() for n in [total[name]] if n]
+    found["groups"] = [{"name": name, "ids": [x["id"] for x in found["others"] if name in x["purpose"]]} for name in PURPOSE]
+
+
+def nothing(question, text, data, filters):
+    """Said plainly. `suggestion` is only about spelling and is never used as an answer."""
+    names = {x.lower(): x for x in [*data["keywords"], *(g["name"] for g in data["gems"])]}
+    close = [names[x] for x in difflib.get_close_matches(text, names, 3, 0.75)]
+    return {"kind": "none", "title": f"Nothing found for \"{question}\"", "say": "Nothing matches that with these filters." if filters else NOTHING, "query": question,
+            "suggestion": close[0] if close else None, "suggestions": close}
+
+
+def answer(text, data, gems, filters):
+    """The answer to a question without its filters, or None. `gems` are those that pass the filters."""
+    every = data["gems"]
     if not text:
         return listed(gems)
     exact = by_name(text, every)
     if exact:
-        return about(exact, every, gems, level)
+        return about(exact)
     found = CAN.match(text)
     if found:
         support, skill = one_named(found["support"], every, True), one_named(found["skill"], every, False)
         if support and skill:
             good, why = fits(support, skill)
-            return {"kind": "fit", "fits": good, "answer": f"{'Yes' if good else 'No'}. {support['name']} {'fits' if good else 'does not fit'} {skill['name']}. {why}",
-                    "gem": None, "sections": [section("gems", "The two gems", [(support, ""), (skill, "")])]}
+            return {"kind": "fit", "title": f"{support['name']} and {skill['name']}", "fits": good, "why": why, "support": card(support), "skill": card(skill),
+                    "say": f"{'Yes' if good else 'No'}. {support['name']} {'fits' if good else 'does not fit'} {skill['name']}. {why}"}
     found = SUPPORTS.match(text)
     if found:
         skill = one_named(re.sub(r"^(?:a|an|the|my) ", "", found["skill"] or found["skill2"] or found["skill3"]), every, False)
         if skill:
-            pool = [g for g in gems if g["support"]] if filters.keys() - {"level"} else every
-            return for_skill(skill, pool)
+            return for_skill(skill, [g for g in gems if g["support"]] if filters.keys() - {"level"} else every)
     for pattern, only in ((GIVES, "gives"), (USES, "uses"), (ABOUT, None)):
         found = pattern.match(text)
         if found:
-            named = by_name(found["topic"], every) if not only else []
-            return about(named, every, gems, level) if named else topic(found["topic"], every, gems, only)
-    return worded(text, every, gems) or topic(text, every, gems, None)
+            named = [] if only else by_name(found["topic"], every)
+            return about(named) if named else keyword(found["topic"], data, gems, only)
+    return worded(text, every, gems) or keyword(text, data, gems, None)
 
 
-def about(exact, every, gems, level):
-    """One gem by name. The others are gems whose text names it."""
+def about(exact):
+    """One gem by name, the one a player can make first."""
     gem = exact[0]
-    allowed = {g["id"] for g in gems}
-    sections = [section("same", "Others with this name", [(g, HOW[g["how"]]) for g in exact[1:]])] if exact[1:] else []
-    others = topic_sections(simple(gem["name"]), [g for g in every if g["id"] in allowed and g not in exact])
-    count = len(supports_for(gem, every)) if not gem["support"] else None
-    return {"kind": "gem", "gem": {**detail(gem, level), "supports": count}, "sections": sections + others,
-            "answer": f"{gem['name']} is a {'support' if gem['support'] else 'skill'}. {HOW[gem['how']]}"
-                      + (f" of level {gem['tier']} or higher." if gem["how"] == "uncut" else ".")}
+    full, main = detail(gem), effect_of(gem)
+    lines = [x for e in gem["effects"] for p in e["parts"] for x in (p["text"] or [[]])[0]]
+    how = HOW[gem["how"]] + (f" of level {gem['tier']} or higher" if gem["how"] == "uncut" else "")
+    return {**full, "support": gem["support"], "kind": "skill", "title": gem["name"], "say": f"{gem['name']}. {how}.", "effects": list(dict.fromkeys(" ".join(x.split()) for x in lines)),
+            "summary": re.split(r"(?<=[.!?])\s", full["text"])[0] or None, "weapons": sorted({w for e in gem["effects"] if e["active"] for w in e["weapons"]}),
+            "needs": None if gem["support"] else {"level": first_level(gem), **{k: next((x[k] for x in full["levels"] if x["level"] == max(1, gem["tier"])), None) for k in ATTRIBUTES}},
+            "fits_types": [w for _, w in terms(main["require"])], "never_types": [w for _, w in terms(main["exclude"])],
+            "same_name": [{"how": g["how"], "how_text": HOW[g["how"]], "id": g["id"]} for g in exact[1:]]}
 
 
 def for_skill(skill, pool):
-    found = supports_for(skill, pool)
-    parts = [section("fits", "Made from uncut support gems", [x for x in found if x[0]["how"] == "uncut"]),
-             section("lineage", "Lineage supports", [x for x in found if x[0]["how"] == "lineage"]),
-             section("other", "Not known how to get, or Standard only", [x for x in found if x[0]["how"] not in ("uncut", "lineage")])]
-    return {"kind": "supports", "gem": card(skill), "sections": [x for x in parts if x["count"]],
-            "answer": f"{len(found)} supports can go into {skill['name']} by its skill types. Whether one is worth it is a different question."}
+    found = [{**card(s, why), "purpose": purpose(s)} for s, why in supports_for(skill, pool)]
+    return {"kind": "supports", "title": f"Supports for {skill['name']}", "skill": card(skill), "supports": found,
+            "say": f"{len(found)} supports can go into {skill['name']}. Whether one is worth it is a different question."}
+
+
+def purpose(gem):
+    text = " ".join(gem["lines"]).lower()
+    return [name for name, pattern in PURPOSE.items() if re.search(pattern, text)]
 
 
 def worded(text, every, gems):
@@ -452,7 +535,7 @@ def worded(text, every, gems):
             picked["weapon"], left = name, left.replace(f" {name} ", " ")
     tags, rest = [], []
     for word in left.split():
-        tag = next((t for t in known if singular(t) == TAGS.get(word, word) or t == TAGS.get(word, word)), None)
+        tag = next((t for t in known if TAGS.get(word, word) in (t, singular(t))), None)
         if word in ("skill", "support"):
             picked["kind"] = word
         elif tag:
@@ -461,28 +544,41 @@ def worded(text, every, gems):
             rest.append(word)
     if rest or not (picked or tags):
         return None
-    return {**listed(sift(gems, **picked, tag=",".join(tags))), "understood": {**picked, "tag": tags}}
+    return {**listed(sift(gems, **picked, tag=",".join(tags))), "understood": {**picked, "tags": tags}}
 
 
-def listed(gems):
-    return gems and {"kind": "list", "answer": f"{len(gems)} gems match.", "sections": [section("list", "Matching gems", [(g, "") for g in gems])]} or {}
+def listed(gems, title="Matching gems"):
+    """An empty list is an answer too: it says that nothing passes."""
+    return {"kind": "list", "title": title, "say": f"{len(gems)} gem{'' if len(gems) == 1 else 's'} match{'es' if len(gems) == 1 else ''}.", "gems": [card(g) for g in gems]}
 
 
-def topic(text, every, gems, only):
-    """Gems whose text has the phrase. Failing that, gems with all the words in one sentence, and it says so."""
+def once(found):
+    """Cards for (gem, sentence) pairs. Versions of one gem that say the same, such as Sword Slash, are shown once."""
+    return [card(g, why) for g, why in {(g["name"], g["how"], why): (g, why) for g, why in reversed(found)}.values()][::-1]
+
+
+def keyword(text, data, gems, only):
+    """Gems whose own text has the phrase, by how they use it. Failing that, names, and then all the words in one sentence, and it says so.
+    The types are not used for this: Cyclone is a "readied skill" by type, but nothing in its text gets better from Ready Stance."""
     wanted = simple(text)
     named = [g for g in gems if set(wanted.split()) <= set(simple(g["name"]).split())]
-    parts = topic_sections(wanted, gems, only)
-    if parts:
-        extra = [section("named", "Named like that", [(g, "") for g in named])] if named and not only else []
-        count = len({x["id"] for p in parts for x in p["items"]})
-        return {"kind": "topic", "topic": wanted, "sections": extra + parts, "answer": f"{sum(p['count'] for p in parts)} gems talk about \"{text}\". "
-                "They are sorted by the wording of the sentence shown with each." if count > 1 else f"One gem talks about \"{text}\"."}
+    found = sorted_roles(wanted, gems)
+    title = next((k for k in data["keywords"] if simple(k) == wanted), text)
+    if any(found[k] for k in ([only] if only else found)):
+        parts = {name: once([x for x in found[key] if not x[0]["support"]]) for name, key in (("enters", "gives"), ("stronger", "uses"), ("mentions", "mentions"))}
+        helpers = [(g, why, key) for key in ROLES for g, why in found[key] if g["support"]]
+        parts["supports"] = [{**card(g, why), "role": key} for g, why, key in {g["id"]: (g, why, key) for g, why, key in reversed(helpers)}.values()][::-1]
+        if only:  # asked for one side only
+            parts = {k: v for k, v in parts.items() if k in ({"gives": "enters", "uses": "stronger"}[only], "supports")}
+            parts["supports"] = [x for x in parts["supports"] if x["role"] == only]
+        meaning = next((e["description"] for g in data["gems"] for e in g["effects"] if simple(e["name"]) == wanted and e.get("description") and not e["support"]), None)
+        numbers = [f"{len(parts[k])} {words}" for k, words in (("enters", "give it"), ("stronger", "use it"), ("supports", "are supports for it")) if parts.get(k)]
+        return {"kind": "keyword", "title": title, "say": f"{title}. " + ("Of the gems that talk about it, " + ", ".join(numbers) + "." if numbers else "Gems only mention it."),
+                "topic": wanted, "asked": only, "meaning": meaning, "loose": False, "enters": [], "stronger": [], "mentions": [], "supports": [], **parts, "gems": [card(g) for g in named]}
     if named and not only:
-        return {"kind": "list", "answer": f"{len(named)} gem{'s have' if len(named) > 1 else ' has'} that in the name.",
-                "sections": [section("named", "Named like that", [(g, "") for g in named])]}
+        return listed(named, f"Gems with \"{text}\" in the name")
     need = {singular(w) for w in wanted.split()} - FILLER
     loose = [(g, line) for g in gems for line in g["lines"] if need and need <= set(simple(line).split())]
-    loose = list({g["id"]: (g, line) for g, line in reversed(loose)}.values())[::-1]
-    return loose and {"kind": "topic", "topic": wanted, "answer": f"No gem says \"{text}\", but {len(loose)} have all those words in one sentence.",
-                      "sections": [section("words", "All the words in one sentence", loose)]} or None
+    loose = once(list({g["id"]: (g, line) for g, line in reversed(loose)}.values())[::-1])
+    return loose and {"kind": "keyword", "title": text, "topic": wanted, "asked": only, "meaning": None, "loose": True, "enters": [], "stronger": [], "supports": [],
+                      "say": f"No gem says \"{text}\", but {len(loose)} have all those words in one sentence.", "mentions": loose, "gems": []} or None

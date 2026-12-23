@@ -111,65 +111,96 @@ class Questions(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def names(self, answer):
+    def names(self, answer, *keys):
         json.dumps(answer)
-        return {s["id"]: [x["name"] for x in s["items"]] for s in answer["sections"]}
+        return {k: [x["name"] for x in answer[k]] for k in keys or ("enters", "stronger", "supports", "mentions") if answer[k]}
 
     def test_a_mechanic_is_split_into_who_gives_it_and_who_uses_it(self):
         found = lookup.ask("calm stance")
-        self.assertEqual(self.names(found), {"gives": ["Leaping Cut"], "uses": ["Spinning Cut"], "works": ["Still Mind"], "mentions": ["Quick Step"]})
-        self.assertEqual(found["sections"][1]["items"][0]["why"], "If used from Calm Stance, slash twice.")
-        self.assertEqual(found["source"]["version"], "1")
+        self.assertEqual(self.names(found), {"enters": ["Leaping Cut"], "stronger": ["Spinning Cut"], "supports": ["Still Mind"], "mentions": ["Quick Step"]})
+        self.assertEqual(found["stronger"][0]["why"], "If used from Calm Stance, slash twice.")
+        self.assertEqual((found["kind"], found["meaning"], found["data"]["version"], found["character"]), ("keyword", "Stand very still.", "1", None))
+
+    def test_a_type_alone_is_not_a_link_to_a_mechanic(self):
+        with mock.patch.dict(GEMS[4]["effects"][0], types=["Attack", "CalmStance"]):
+            self.assertNotIn("Big Swing", str(self.names(lookup.ask("calm stance"))))
 
     def test_what_gives_and_what_uses(self):
-        self.assertEqual(self.names(lookup.ask("What gives fury charges?")), {"gives": ["Cold Dart"]})
-        self.assertEqual(self.names(lookup.ask("what consumes a fury charge")), {"uses": ["Big Swing"]})
+        self.assertEqual(self.names(lookup.ask("What gives fury charges?")), {"enters": ["Cold Dart"]})
+        self.assertEqual(self.names(lookup.ask("what consumes a fury charge")), {"stronger": ["Big Swing"]})
 
     def test_supports_for_a_skill(self):
         for question in ("supports for spinning cut", "Which supports work with Spinning Cut?", "spinning cut supports"):
             found = lookup.ask(question)
-            self.assertEqual((found["kind"], self.names(found)), ("supports", {"fits": ["Wide Arc"], "other": ["Old Trick"]}), question)
+            self.assertEqual((found["kind"], self.names(found, "others")), ("supports", {"others": ["Wide Arc", "Old Trick"]}), question)
+        self.assertEqual((found["in_plan"], found["others_count"], found["attribute_total"]), ([], 2, []))
+
+    def test_supports_of_the_plan_come_apart_with_what_they_ask_for(self):
+        plan = {"Metadata/SpinningCut": {"from": 12, "supports": ["Metadata/WideArc", "Metadata/Unheard"]}}
+        found = lookup.ask("supports for spinning cut", mine={"level": 3, "str": 4, "gems": []}, plan=plan)
+        self.assertEqual(self.names(found, "in_plan", "others"), {"in_plan": ["Wide Arc"], "others": ["Old Trick"]})
+        self.assertEqual(found["attribute_total"], [{"attribute": "Strength", "needs": 5, "have": 4}])
+        self.assertEqual(found["skill"]["plan_from"], 12)
 
     def test_does_this_support_fit(self):
         found = lookup.ask("can more bounces support cold dart")
         self.assertEqual((found["kind"], found["fits"]), ("fit", True))
         found = lookup.ask("does more bounces work with big swing")
         self.assertFalse(found["fits"])
-        self.assertIn("projectile", found["answer"])
+        self.assertIn("projectile", found["say"])
 
     def test_one_gem_with_its_levels(self):
-        found = lookup.ask("spinning cut", level=4)["gem"]
-        self.assertEqual((found["tier"], found["from_level"], found["usable"], found["how"]), (3, 6, 2, "uncut"))
+        found = lookup.ask("spinning cut")
+        self.assertEqual((found["kind"], found["tier"], found["from_level"], found["how"], found["weapons"]), ("skill", 3, 6, "uncut", ["One Hand Sword"]))
+        self.assertEqual((found["summary"], found["needs"]["level"], found["spirit"], found["plan_from"]), ("Slash around you.", 6, None, None))
         self.assertEqual([x["cost"] for x in found["levels"]], ["4 Mana", "5 Mana", "6 Mana"])
         # A level the data has no number for does 100%.
         self.assertEqual([x["parts"][0]["damage_percent"] for x in found["levels"]], [65, 100, 120])
-        self.assertEqual(lookup.ask("cold dart")["gem"]["levels"][0]["parts"][0]["damage_text"], ["Deals 5 to 8 Cold Damage"])
+        found = lookup.ask("cold dart")
+        self.assertEqual(found["effects"], ["Deals 5 to 8 Cold Damage"])
+        self.assertEqual(found["levels"][0]["parts"][0]["damage_text"], ["Deals 5 to 8 Cold Damage"])
 
     def test_the_gem_a_player_can_make_comes_first(self):
         found = lookup.ask("big swing")
-        self.assertEqual((found["gem"]["how"], self.names(found)["same"]), ("uncut", ["Big Swing"]))
+        self.assertEqual((found["how"], [x["how"] for x in found["same_name"]]), ("uncut", ["item"]))
+
+    def test_the_status_follows_the_character(self):
+        def say(name, **more):
+            mine = {"level": 9, "str": 99, "dex": 99, "int": 99, "spirit": 0, "gems": [], "weapons": ["One Hand Sword"], **more}
+            return [x["type"] for x in lookup.ask(name, mine=mine)["status"]]
+        self.assertEqual(say("spinning cut"), ["now"])
+        self.assertEqual(say("spinning cut", level=5), ["later"])
+        self.assertEqual(say("spinning cut", weapons=["Bow"]), ["later"])
+        self.assertEqual(say("spinning cut", weapons=None), ["now"])  # not known, so not held against it
+        self.assertEqual(say("spinning cut", str=0), ["later"])
+        self.assertEqual(say("spinning cut", gems=["Metadata/SpinningCut"]), ["have"])
+        self.assertEqual(lookup.ask("spinning cut")["status"], [])  # nothing is known about the player
+        with mock.patch.dict(GEMS[1]["effects"][0]["levels"][0], spirit=30):
+            found = lookup.ask("spinning cut", mine={"level": 9, "str": 99, "spirit": 5, "gems": [], "weapons": None})
+        self.assertEqual(found["status"], [{"type": "later", "text": "Not yet: needs 30 Spirit, you have 5"}])
 
     def test_filters_in_words_and_as_options(self):
-        self.assertEqual(self.names(lookup.ask("sword skills")), {"list": ["Leaping Cut", "Spinning Cut"]})
-        self.assertEqual(self.names(lookup.ask("sword skills i can use at level 2")), {"list": ["Leaping Cut"]})
-        self.assertEqual(self.names(lookup.ask(weapon="sword", tag="area")), {"list": ["Spinning Cut"]})
-        self.assertEqual(self.names(lookup.ask("calm stance", weapon="sword", level=2)), {"gives": ["Leaping Cut"]})
+        self.assertEqual(self.names(lookup.ask("sword skills"), "gems"), {"gems": ["Leaping Cut", "Spinning Cut"]})
+        self.assertEqual(self.names(lookup.ask("sword skills i can use at level 2"), "gems"), {"gems": ["Leaping Cut"]})
+        self.assertEqual(self.names(lookup.ask(weapon="sword", tag="area"), "gems"), {"gems": ["Spinning Cut"]})
+        self.assertEqual(self.names(lookup.ask("calm stance", weapon="sword", level=2)), {"enters": ["Leaping Cut"]})
         for wrong in ({"weapon": "spoon"}, {"tag": "tasty"}, {"kind": "both"}):
             with self.assertRaises(core.BuildError):
                 lookup.ask("", **wrong)
 
     def test_no_answer_is_said_and_never_guessed(self):
         found = lookup.ask("how do I beat the last boss")
-        self.assertEqual((found["kind"], found["answer"], found["gem"], found["sections"]), ("nothing", lookup.NOTHING, None, []))
-        found = lookup.ask("spining cut")  # only a hint about spelling
-        self.assertEqual((found["kind"], found["near"]), ("nothing", ["Spinning Cut"]))
+        self.assertEqual((found["kind"], found["say"], found["suggestion"]), ("none", lookup.NOTHING, None))
+        for typed, meant in (("spining cut", "Spinning Cut"), ("clam stanse", "Calm Stance")):  # only a hint about spelling
+            found = lookup.ask(typed)
+            self.assertEqual((found["kind"], found["query"], found["suggestion"]), ("none", typed, meant))
         with self.assertRaises(core.BuildError):
             lookup.ask("  ")
 
     def test_loose_matches_say_so(self):
         found = lookup.ask("fury hit harder")
-        self.assertEqual(self.names(found), {"words": ["Big Swing"]})
-        self.assertIn("No gem says", found["answer"])
+        self.assertEqual((self.names(found), found["loose"]), ({"mentions": ["Big Swing"]}, True))
+        self.assertIn("No gem says", found["say"])
 
 
 class Wording(unittest.TestCase):

@@ -16,6 +16,7 @@
 | `masters.py` | The atlas masters, typed in by hand because the game data tables do not list them |
 | `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
 | `lookup.py`, `pob/lookup.lua` | Answers questions about skills and supports from the game data |
+| `suggest.py`, `pob/supports.lua` | Which supports to put in a character's skills now, for any build |
 | `index.html`, `more.js` | The page |
 | `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |
 | `.claude/skills`, `.agents/skills` | The same skill twice, because agents look in different places. A test keeps them equal |
@@ -50,10 +51,15 @@
   them is kept in `cache/quests.json` and put back on a working copy. The save itself is never changed.
 - **Trade links** only search. Stat ids come from Path of Building's `Data/TradeSiteStats.lua`.
 - **Gem damage** treats each skill alone, cast without a break. Combos are not counted.
-- **Asking about gems:** `lookup.ask` returns a sentence, one gem or lists, and `source` with the version. Path of Building reads its own tables once
+- **Asking about gems:** `lookup.ask` returns a `kind`, a sentence in `say`, and `data` with the version and date. Path of Building reads its own tables once
   and `cache/gem-lookup.json` keeps them until its files change. A gem's tier is the lowest uncut gem level it is made from. Whether a gem
   "gives" or "uses" something is read from the wording of one sentence, so that sentence must always be shown with it. The support rules copy
   `canGrantedEffectSupportActiveSkill`, and a test compares every pair with the original when Path of Building is installed.
+- **Supports for now:** Path of Building tries every support that fits, in every part of every skill, on a copy of the save. The enemy on that copy
+  is an ordinary one of the character's own level, because the default is a level 82 boss that a new character mostly misses. The gain adds up the
+  parts of a skill, so it ranks supports and is not real damage per second. When the sums show no difference the gain is null, never 0. The number
+  of sockets (2) and the highest uncut support level (that of the best support in use) are assumptions, and the answer gives both. One support can
+  go in several skills, but not twice in one skill. `pob/gems.lua` still uses the default enemy.
 - **Item checks** do not cover charms and jewels. Empty sockets count as empty.
 - `pob/HeadlessWrapper.lua` and `_SimpleGraphic.def.lua` come from Path of Building 2 v0.26.0 (see `pob/LICENSE.md`). If an update breaks the
   calculator, fetch both again from the matching release.

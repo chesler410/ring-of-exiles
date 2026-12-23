@@ -351,6 +351,25 @@ class Setup(unittest.TestCase):
             self.assertTrue((server.HERE / name[0]).exists(), name)
 
 
+class Asking(unittest.TestCase):
+    def test_weapons_are_named_as_gems_name_them(self):
+        data = {"bases": {"Long Stick": {"class": "Warstaff"}, "Shiny Stick": {"class": "Staff"}, "Blade": {"class": "One Hand Sword"}}}
+        for base, name in (("Long Stick", "Staff"), ("Shiny Stick", "Caster Staff"), ("Blade", "One Hand Sword")):
+            self.assertEqual(server.held_weapons({"Weapon1": {"base": base}, "Boots": {"base": "?"}}, data), [name])
+        self.assertEqual(server.held_weapons({}, data), ["None"])
+        self.assertIsNone(server.held_weapons({"Weapon1": {"base": "New Thing"}}, data))  # not known is not the same as empty
+
+    def test_the_plan_gives_each_skill_its_first_level_and_all_its_supports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = server.Path(folder) / "x.build"
+            path.write_text(json.dumps({"skills": [{"id": "a", "level_interval": [20, 30]}, {"id": "a", "level_interval": [8, 20]}, {"id": "b"}]}), encoding="utf-8")
+            skills = [{"ids": ["a", "s1"]}, {"ids": ["a", "s1", "s2"]}, {"ids": ["b"]}]
+            with mock.patch.multiple(server, game_data=mock.Mock(), plan_files=mock.Mock(), pick=mock.Mock(return_value=path),
+                                     read_build=mock.Mock(return_value={"skills": skills})):
+                mine, plan = server.ask_context({"plan": "p"})
+        self.assertEqual((mine, plan), (None, {"a": {"from": 8, "supports": ["s1", "s2"]}, "b": {"from": None, "supports": []}}))
+
+
 class Assessment(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

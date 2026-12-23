@@ -106,7 +106,7 @@ local ok, problem = pcall(function()
 		local main, effects = gem.grantedEffect, {}
 		local top = math.min(gem.naturalMaxLevel or 1, LEVELS)
 		for _, effect in ipairs(gem.grantedEffectList) do table.insert(effects, read(effect, top)) end
-		table.insert(gems, { id = id, name = gem.name, type = gem.gemType, tags = gem.tagString or "", tag_ids = keys(gem.tags), tier = gem.Tier or 0,
+		table.insert(gems, { id = id, game_id = gem.gameId, name = gem.name, type = gem.gemType, tags = gem.tagString or "", tag_ids = keys(gem.tags), tier = gem.Tier or 0,
 			main = main.id, support = main.support or false, colour = main.color, weapon = gem.weaponRequirements,
 			attributes = { str = gem.reqStr, dex = gem.reqDex, int = gem.reqInt }, families = array(main.gemFamily or {}),
 			category = gem.gemFamily, lineage = main.isLineage or false, legacy = main.legacy or false, hidden = main.hidden or false,

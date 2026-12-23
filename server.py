@@ -26,10 +26,12 @@ import builds
 import core
 import gems
 import item_check
+import lookup
 import loot
 import masters
 import places
 import shop
+import suggest
 import trees
 import worn
 
@@ -607,6 +609,64 @@ def gem_report(body):
     return GEM_REPORTS[key]
 
 
+HELD = {"Warstaff": "Staff", "Staff": "Caster Staff"}  # Path of Building calls a quarterstaff a Staff
+
+
+def held_weapons(gear, data):
+    """The kinds of weapon in both hands, as gems name them. None when one is not known, because then nothing can be ruled out."""
+    held = [data["bases"].get(item["base"], {}).get("class") for slot, item in gear.items() if slot.startswith(("Weapon", "Offhand"))]
+    return None if None in held else [HELD.get(x, x) for x in held] or ["None"]
+
+
+def ask_context(body):
+    """What the player has and what the plan uses, for lookup.py. A part that is not picked is None."""
+    data, mine, plan = game_data(), None, None
+    if body.get("character"):
+        path = pick(character_files(), body["character"])
+        build = read_character(path, data)
+        stats = build["stats"]
+        mine = {"level": build["level"], "saved": path.stat().st_mtime, "gems": [x for s in build["skills"] for x in s["ids"]],
+                "spirit": stats.get("SpiritUnreserved"), "weapons": held_weapons(build["gear"], data),
+                **{k.lower(): stats.get(k) for k in ("Str", "Dex", "Int")}}
+    if body.get("plan"):
+        path = pick(plan_files(), body["plan"])
+        content = core.plan_content(path.read_text(encoding="utf-8"))[1] if path.suffix != ".xml" else {}
+        levels = {}
+        for x in content.get("skills") or []:  # a plan can list a skill once per stage: the lowest level is where it starts
+            if isinstance(x, dict) and builds.interval_ok(x.get("level_interval")):
+                levels[x["id"]] = min(x["level_interval"][0], levels.get(x["id"], 100))
+        plan = {}
+        for skill in read_build(path, data)["skills"]:
+            row = plan.setdefault(skill["ids"][0], {"from": levels.get(skill["ids"][0]), "supports": []})
+            row["supports"] += [x for x in skill["ids"][1:] if x not in row["supports"]]
+    return mine, plan
+
+
+def ask(body):
+    """A question in plain words. The character and the plan are optional."""
+    mine, plan = ask_context(body) if body.get("character") or body.get("plan") else (None, None)
+    return lookup.ask(body.get("question") or "", *(body.get(k) for k in ("level", "weapon", "tag", "kind")), mine=mine, plan=plan)
+
+
+SUGGESTIONS = {}  # the last answer per save, because Path of Building takes a few seconds
+
+
+def first_supports(body):
+    """Supports to socket now. `add` names skills the save does not have yet, `tier` is the highest uncut support level the player has."""
+    path = pick(character_files(), body.get("character"))
+    add, tier = body.get("add") or [], body.get("tier")
+    if not (isinstance(add, list) and len(add) <= 9 and all(isinstance(x, str) for x in add)):
+        raise core.BuildError("Skills to add have to be a list of up to 9 names.")
+    key = str([str(path), path.stat().st_mtime, wearing(path), body.get("plan"), add, tier])
+    with ITEM_LOCK:
+        if key not in SUGGESTIONS:
+            mine, plan = ask_context(body)
+            made = suggest.now(character_text(path)[0], add, tier, mine=mine, plan=plan)
+            SUGGESTIONS.clear()
+            SUGGESTIONS[key] = made
+        return SUGGESTIONS[key]
+
+
 def shopping(body):
     plan, mine_path, result, _ = compare(body)
     data, league = game_data(), prices()["league"]
@@ -730,7 +790,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
          "/more.js": ("more.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
 POST = {"/api/game-build": game_build, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
-        "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
+        "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report, "/api/ask": ask, "/api/supports": first_supports,
         "/api/hide": hide, "/api/remove": remove, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
         "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas_page, "/api/masters": atlas_masters}
 
