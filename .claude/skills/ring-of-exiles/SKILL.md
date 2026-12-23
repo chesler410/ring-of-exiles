@@ -74,6 +74,8 @@ Finish with one thing to do next, not a list of everything. Do not repeat the in
 | Atlas help | `atlas --find "<words>"` for ids, then `atlas --targets <ids>`. Use `--taken <ids>` for what they have |
 | A loot filter | `filter`, then tell them: in the game's options, find Item Filter, pick Ring of Exiles and reload |
 | Different filter sounds or limits | `setup sound_from=10 waystone_tier=12 always_show='["Orb of Annulment"]'`, then `filter` again |
+| To swap characters | `check --character "<name>"`. It brings back the build and goals that character had last |
+| Old builds or filters gone | `list` for ids, ask, then `remove <id>`. `remove <id> --back` with the id under `removed` undoes it |
 | The page | `Ring of Exiles.cmd` on Windows, `ring-of-exiles.sh` on Mac and Linux. It opens http://127.0.0.1:8777 |
 
 - A character is as fresh as its last save in Path of Building 2. For new gear use `wear`. New levels, passives or

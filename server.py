@@ -2,6 +2,7 @@
 
 Listens on this PC only. It reads files the game and Path of Building 2 already save, and fetches public game data
 and prices. It never signs in anywhere, and it only writes to its own cache folder, "Ring of Exiles.filter" and, when asked, "Ring of Exiles.build".
+Removing a build or filter moves its file into the cache folder, and it can be put back.
 """
 import hashlib
 import json
@@ -273,6 +274,40 @@ def save_json(name, value):
     (CACHE / name).write_text(json.dumps(value), encoding="utf-8")
 
 
+def filter_in_use():
+    """The filter the game has picked, as its settings file names it."""
+    config = GAME / "poe2_production_Config.ini"
+    text = config.read_text(encoding="utf-8", errors="replace") if config.exists() else ""
+    selected = re.search(r"^item_filter=(.*)$", text, re.M)
+    return selected.group(1).strip() if selected else ""
+
+
+def used(path):
+    return filter_in_use() in (path.name, path.stem)
+
+
+def on_this_pc(path):
+    """Synced builds and filters belong to the account, and the game downloads those again. Only the others can be removed here."""
+    return path.parent == IMPORTS or path.suffix in (".build", ".filter")
+
+
+def keep_choice(plan, character, goals):
+    """Remember what was picked, and for each character what it follows, so going back to it brings its build and goals along."""
+    save_json("settings.json", {"plan": plan, "character": character, "goals": goals})
+    pairs = load_json("pairs.json", {})
+    save_json("pairs.json", {**pairs, character: {**pairs.get(character, {}), "plan": plan, "goals": goals}})
+
+
+def last_setup(character, plans, pairs, settings):
+    """What to show when this character is picked: the build it followed last, else the newest one for its class."""
+    kept = pairs.get(character["id"]) or (settings if settings.get("character") == character["id"] else {})
+    usable = [x for x in plans if not x.get("error")]
+    if any(x["id"] == kept.get("plan") for x in usable):
+        return {"plan": kept["plan"], "goals": kept.get("goals") or {}, "filter": kept.get("filter")}
+    fits = [x for x in usable if x.get("class") and x["class"] == character.get("class")]
+    return {"plan": max(fits, key=lambda x: x["modified"])["id"] if fits else None, "goals": {}, "filter": kept.get("filter")}
+
+
 # ---------------------------------------------------------------- endpoints
 
 def tidy(entries, hidden):
@@ -297,6 +332,40 @@ def hide(body):
     return {}
 
 
+def remove(body):
+    """Take a build or filter off this PC's lists by moving its file into our own cache, or put it back with `back`."""
+    with LOCK:
+        away = load_json("removed.json", [])
+        if body.get("back"):
+            entry = next((x for x in away if x["id"] == body["back"]), None)
+            if not entry or not (CACHE / "removed" / entry["id"]).exists():
+                raise core.BuildError("That file is not here any more, so it cannot be put back.")
+            path = Path(entry["path"])
+            if path.exists():
+                raise core.BuildError(f"There is a newer file called {path.name} now. Remove that one first.")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(CACHE / "removed" / entry["id"], path)
+            save_json("removed.json", [x for x in away if x is not entry])
+            return {"name": entry["name"]}
+        plans = [p for p, _ in plan_files()]
+        path = pick(plans + filter_files(), body.get("id"))
+        if not on_this_pc(path):
+            raise core.BuildError("That one is on your Path of Exile account, and the game would download it again. Hide it here, or delete "
+                                  "or unsubscribe from it on pathofexile2.com.")
+        kind = "plan" if path in plans else "filter"
+        if kind == "filter" and used(path):
+            raise core.BuildError("The game is using that filter. Pick another one in the game's options first.")
+        try:
+            name = read_build(path, game_data())["name"] if kind == "plan" else filter_name(path)
+        except (core.BuildError, OSError, ValueError):
+            name = display_name(path)
+        entry = {"id": f"{file_id(path)}-{time.time_ns()}", "name": name, "kind": kind, "path": str(path), "when": time.time()}
+        (CACHE / "removed").mkdir(exist_ok=True)
+        shutil.move(path, CACHE / "removed" / entry["id"])
+        save_json("removed.json", [entry, *away])
+    return entry
+
+
 def state():
     global PAGE_SEEN
     PAGE_SEEN = time.time()
@@ -304,24 +373,25 @@ def state():
     plans, characters = [], []
     for found, out in ((plan_files(), plans), (character_files(), characters)):
         for path, where in found:
-            entry = {"id": file_id(path), "where": where, "modified": path.stat().st_mtime}
+            entry = {"id": file_id(path), "where": where, "modified": path.stat().st_mtime, "removable": on_this_pc(path)}
             try:
                 build = read_build(path, data)
                 entry.update(name=build["name"], author=build["author"], updated=build["updated"], level=build["level"])
+                entry["class"] = assess.find_class(build)[0]
             except (core.BuildError, OSError, ValueError) as error:
                 entry.update(name=display_name(path), error=str(error))
             out.append(entry)
         out.sort(key=lambda x: -x["modified"])
-    config = GAME / "poe2_production_Config.ini"
-    text = config.read_text(encoding="utf-8", errors="replace") if config.exists() else ""
-    selected = re.search(r"^item_filter=(.*)$", text, re.M)
-    selected = selected.group(1).strip() if selected else ""
+    selected = filter_in_use()
     filters = [{"id": file_id(p), "name": filter_name(p), "modified": p.stat().st_mtime,
-                "in_use": selected in (p.name, p.stem)} for p in filter_files()]
+                "in_use": selected in (p.name, p.stem), "removable": on_this_pc(p)} for p in filter_files()]
     hidden = load_json("hidden.json", [])
     (plans, old_plans), (filters, old_filters) = tidy(plans, hidden), tidy(filters, hidden)
-    return {"plans": plans, "characters": characters, "filters": filters, "settings": load_json("settings.json", {}),
-            "hidden": {"plan": old_plans, "filter": old_filters}, "started": STARTED, "marks": {x: saved_mark(x) for x in ("atlas", "masters")}}
+    settings, pairs = load_json("settings.json", {}), load_json("pairs.json", {})
+    for entry in characters:
+        entry["last"] = last_setup(entry, plans, pairs, settings)
+    return {"plans": plans, "characters": characters, "filters": filters, "settings": settings,
+            "hidden": {"plan": old_plans, "filter": old_filters}, "removed": load_json("removed.json", []), "started": STARTED, "marks": {x: saved_mark(x) for x in ("atlas", "masters")}}
 
 
 def pair_of(body):
@@ -402,7 +472,7 @@ def analyze(body):
     with LOCK:
         # A page that only checks again may be behind, so it does not bring back what was picked before.
         if not body.get("background") or not load_json("settings.json", {}):
-            save_json("settings.json", {"plan": plan_id, "character": body["character"], "goals": own_goals(body)})
+            keep_choice(plan_id, body["character"], own_goals(body))
         # A plan that changed since last time: keep showing the difference until it is dismissed.
         seen = load_json("seen-plans.json", {})
         if plan_id not in seen or body.get("accept_plan"):
@@ -484,6 +554,9 @@ def make_filter(body):
                                       read_character(mine_path, game_data()), price_list, options)
     copy_sounds(answers["sounds"], OUT_FILTER.parent)
     OUT_FILTER.write_text(text, encoding="utf-8", newline="")
+    with LOCK:
+        pairs, who = load_json("pairs.json", {}), body.get("character")
+        save_json("pairs.json", {**pairs, who: {**pairs.get(who, {}), "filter": body.get("filter")}})
     return {"name": OUT_FILTER.stem, **summary}
 
 
@@ -657,7 +730,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
 POST = {"/api/game-build": game_build, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report,
-        "/api/hide": hide, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
+        "/api/hide": hide, "/api/remove": remove, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
         "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas_page, "/api/masters": atlas_masters}
 
 

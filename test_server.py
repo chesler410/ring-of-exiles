@@ -115,6 +115,81 @@ class Lists(unittest.TestCase):
             self.assertEqual(server.load_json("hidden.json", []), ["b"])
 
 
+class Removing(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = server.Path(folder.name)
+        self.game, self.imports = self.home / "game", self.home / "cache" / "imports"
+        for made in (self.imports, self.game / "OnlineBuildPlans", self.game / "OnlineFilters"):
+            made.mkdir(parents=True)
+        for name, value in (("CACHE", self.home / "cache"), ("IMPORTS", self.imports), ("GAME", self.game), ("POB", self.home / "none"),
+                            ("game_data", lambda: DATA)):
+            patch = mock.patch.object(server, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.plan = self.imports / "plan-A.build"
+        self.plan.write_text(PLAN, encoding="utf-8")
+
+    def test_a_build_leaves_the_list_and_comes_back_unchanged(self):
+        gone = server.remove({"id": server.file_id(self.plan)})
+        self.assertFalse(self.plan.exists())
+        self.assertEqual([x["id"] for x in server.state()["removed"]], [gone["id"]])
+        self.assertEqual(server.state()["plans"], [])
+        server.remove({"back": gone["id"]})
+        self.assertEqual(self.plan.read_text(encoding="utf-8"), PLAN)
+        self.assertEqual((server.state()["removed"], len(server.state()["plans"])), ([], 1))
+
+    def test_putting_back_never_replaces_a_newer_file_and_both_copies_are_kept(self):
+        first = server.remove({"id": server.file_id(self.plan)})
+        self.plan.write_text(PLAN + " ", encoding="utf-8")
+        with self.assertRaises(core.BuildError):
+            server.remove({"back": first["id"]})
+        self.assertEqual(self.plan.read_text(encoding="utf-8"), PLAN + " ")
+        server.remove({"id": server.file_id(self.plan)})
+        server.remove({"back": first["id"]})
+        self.assertEqual(self.plan.read_text(encoding="utf-8"), PLAN)
+
+    def test_what_is_synced_in_use_or_unknown_stays(self):
+        synced, online = self.game / "OnlineBuildPlans" / "a.json", self.game / "OnlineFilters" / "b"
+        used, spare = self.game / "Used.filter", self.game / "Spare.filter"
+        for path in (synced, online, used, spare):
+            path.write_text("#name:X", encoding="utf-8")
+        (self.game / "poe2_production_Config.ini").write_text("item_filter=Used.filter", encoding="utf-8")
+        for path in (synced, online, used, self.home / "other.txt"):
+            with self.subTest(path.name), self.assertRaises(core.BuildError):
+                server.remove({"id": server.file_id(path)})
+        self.assertTrue(synced.exists() and online.exists() and used.exists())
+        self.assertEqual(server.remove({"id": server.file_id(spare)})["kind"], "filter")
+        self.assertFalse(spare.exists())
+
+
+class Swapping(unittest.TestCase):
+    PLANS = [{"id": "old", "class": "Duelist", "modified": 1}, {"id": "new", "class": "Duelist", "modified": 2},
+             {"id": "lich", "class": "Witch", "modified": 9}, {"id": "bad", "class": "Duelist", "modified": 10, "error": "x"}]
+
+    def test_a_new_character_gets_the_newest_build_for_its_class(self):
+        found = server.last_setup({"id": "d", "class": "Duelist"}, self.PLANS, {}, {"plan": "lich", "character": "w", "goals": {"life": 1}})
+        self.assertEqual((found["plan"], found["goals"]), ("new", {}))
+        self.assertIsNone(server.last_setup({"id": "m", "class": "Monk"}, self.PLANS, {}, {})["plan"])
+        self.assertIsNone(server.last_setup({"id": "m", "class": None}, [{"id": "x", "class": None, "modified": 1}], {}, {})["plan"])
+
+    def test_each_character_keeps_its_own_build_and_goals(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(server, "CACHE", server.Path(folder)):
+            server.keep_choice("old", "d", {"life": 2000})
+            server.keep_choice("lich", "w", {})
+            pairs, settings = server.load_json("pairs.json", {}), server.load_json("settings.json", {})
+        self.assertEqual(settings["character"], "w")
+        found = server.last_setup({"id": "d", "class": "Duelist"}, self.PLANS, pairs, settings)
+        self.assertEqual((found["plan"], found["goals"]), ("old", {"life": 2000}))
+        left = [x for x in self.PLANS if x["id"] != "old"]  # its build was removed
+        self.assertEqual(server.last_setup({"id": "d", "class": "Duelist"}, left, pairs, settings)["plan"], "new")
+
+    def test_the_choice_made_before_this_was_kept_per_character_still_counts(self):
+        found = server.last_setup({"id": "w", "class": "Witch"}, self.PLANS, {}, {"plan": "old", "character": "w", "goals": {"life": 1}})
+        self.assertEqual((found["plan"], found["goals"]), ("old", {"life": 1}))
+
+
 class Quests(unittest.TestCase):
     def test_a_reset_save_is_filled_in_and_recalculated_once(self):
         on, off = ('<Build><PlayerStat stat="Spirit" value="%d"/></Build><Config><Input boolean="%s" name="questAct 1"/></Config>' % x

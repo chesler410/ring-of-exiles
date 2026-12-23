@@ -43,10 +43,14 @@ def body(options, partly=False):
             return None
         return choose(entries, wanted, last.get(what), what)
 
-    plan, character = one(state["plans"], "plan"), one(state["characters"], "character")
+    character = one(state["characters"], "character")
+    if options.character and character:  # its own build and goals, not those of the character before
+        own = next(x for x in state["characters"] if x["id"] == character).get("last") or {}
+        last = {**last, "plan": own.get("plan") or last.get("plan"), "character": character, "goals": own.get("goals")}
+    plan = one(state["plans"], "plan")
     goals = last.get("goals") or {} if (plan, character) == (last.get("plan"), last.get("character")) else {}
     if options.plan or options.character:
-        server.save_json("settings.json", {"plan": plan or "none", "character": character or "none", "goals": goals})
+        server.keep_choice(plan or "none", character or "none", goals)
     return {"plan": plan, "character": character, "goals": goals}
 
 
@@ -124,6 +128,10 @@ def import_build(options):
     return server.import_build({"role": options.role, "name": options.name or "", "text": options.link or read_text(options.file)})
 
 
+def remove(options):
+    return server.remove({"back" if options.back else "id": options.id})
+
+
 COMMANDS = {
     "setup": (setup, "show what setup found, or save answers given as name=value"),
     "list": (lambda o: server.state(), "list the builds, characters and filters on this PC"),
@@ -140,6 +148,7 @@ COMMANDS = {
     "filter": (make_filter, "write the Ring of Exiles loot filter"),
     "prices": (lambda o: server.prices(), "currency, rune, essence and gem prices"),
     "import": (import_build, "add a build or character from a code, a pobb.in link or a file"),
+    "remove": (remove, "take a build or filter off the lists, by its id from list. Its file is kept and can be put back"),
     "credits": (lambda o: server.credits(), "who made the things this uses"),
 }
 
@@ -164,6 +173,8 @@ def parser():
     made["wear"].add_argument("--off", action="store_true", help="take it off again")
     for name in ("item", "import", "wear"):
         made[name].add_argument("file", nargs="?", help="a file to read; standard input if left out")
+    made["remove"].add_argument("id", help="its id under plans or filters, or with --back its id under removed")
+    made["remove"].add_argument("--back", action="store_true", help="put it back where it was")
     made["import"].add_argument("--role", choices=("plan", "character"), required=True)
     made["import"].add_argument("--name")
     made["import"].add_argument("--link", help="a pobb.in link, instead of a file")

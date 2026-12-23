@@ -75,6 +75,8 @@
   .roe-go, .roe-go:hover, .roe-go:active { background:none; box-shadow:none; }
 </style>
 <style>
+  .listed { display:flex; gap:14px; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); } .listed > div { min-width:0; overflow-wrap:anywhere; } .listed button { flex:none; padding:4px 12px; font-size:14px; }
+  #lists h3 { margin:18px 0 4px; font-size:16px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .picks { padding:12px 18px 16px; align-items:start; } .picks .tidy { justify-content:space-between; } .picks .tidy button, .picks label { padding:0; line-height:24px; }
   #tabs .apart { margin-left:auto; }
@@ -264,7 +266,8 @@
       <div id="atlasMasters"></div></section>
   </div>
 
-  <section data-tab="Add build"><h2>Add a build or character</h2>
+  <div data-tab="Add build">
+  <section><h2>Add a build or character</h2>
     <p><b>Mobalytics, Maxroll, PoE Vault:</b> subscribe to the build on their site. The game syncs it, then it appears in the list above.</p>
     <p><b>Your character:</b> in Path of Building 2, use Import/Export Build to import it, then save. It appears above, and this page rechecks each time you save.</p>
     <p><b>Anything else:</b> paste a pobb.in link or Path of Building code, or choose a .build or .xml file.</p>
@@ -276,6 +279,12 @@
     <label style="margin:12px 0">Link or code<textarea id="text" rows="3" spellcheck="false"></textarea></label>
     <button id="import" class="main">Add</button> <span id="importDone" role="status"></span>
   </section>
+  <section><h2>Your builds and filters</h2>
+    <p class="dim small">Remove takes a file off this PC's lists, and you can put it back below. Synced ones are on your Path of Exile account, so they can only be hidden here. To delete those, use <a href="https://pathofexile2.com/my-account/builds" target="_blank" rel="noopener noreferrer">My Builds</a> or <a href="https://pathofexile2.com/my-account/item-filters" target="_blank" rel="noopener noreferrer">My Filters</a>.</p>
+    <p id="listsSaid" role="status"></p>
+    <div id="lists"></div>
+  </section>
+  </div>
 
   <section data-tab="Prices"><h2>Prices</h2>
     <p class="dim small" id="priceInfo" role="status">Loading prices</p>
@@ -427,6 +436,7 @@ async function run(accept, picked) {  // `picked` when the choice was made on th
   try {
     const r = await api("/api/analyze", {plan, character, goals, accept_plan: !!accept, background: !picked});
     if (mine !== turn) return;
+    const who = state.characters.find(x => x.id === character); if (picked && who) who.last = {...who.last, plan, goals:{...goals}};
     keepPlace(() => draw(r)); if (before && before !== r.modified) say("Your character was saved again, so this page is up to date with it.");
     shopStale = gemsStale = treesStale = true; if (tab === "Trees") drawTrees(); if (tab === "Shop") drawShop(); if (tab === "Gems") drawGems();
     if (before && before !== r.modified) clearGameBuild();
@@ -441,18 +451,49 @@ function fill(select, items, label, keep) {
   select.replaceChildren(...items.map(i => { const o = el("option", label(i)); o.value = i.id; o.disabled = !!i.error; return o; }));
   if (items.some(i => i.id === old && !i.error)) select.value = old;
 }
-// Hiding only shortens a list. The files stay, and anything new still shows up.
-function drawTidy(kind, shown, hidden) {
-  const put = (text, body) => { const b = el("button", text); b.onclick = async () => {
-    const was = $("plan").value;
-    try { await api("/api/hide", body); await refresh(); if ($("plan").value !== was) { defaultGoals(); run(false, true); } }
-    catch (e) { $("message").replaceChildren(notice("Could not change the list", [e.message], true)); }
-  }; return b; };
-  const pick = shown.find(x => x.id === $(kind).value);
-  keepPlace(() => $(kind + "Tidy").replaceChildren(...[pick && shown.length > 1 && !pick.in_use && put("Hide this one", {hide:[pick.id]}),
-    hidden.length && put(`Show ${hidden.length} hidden`, {show:hidden.map(x => x.id)})].filter(Boolean)));
+// Each character comes back with the build, goals and filter it had last. A new one gets the newest build for its class.
+function bringSetup() {
+  const last = state.characters.find(x => x.id === $("character").value)?.last || {}, has = (list, id) => list.some(x => x.id === id && !x.error);
+  if (has(state.plans, last.plan)) $("plan").value = last.plan;
+  goals = {...last.goals};
+  const base = has(state.filters, last.filter) ? last.filter : state.filters.find(f => f.in_use)?.id;
+  if (base) $("filter").value = base;
 }
-function drawTidies() { if (state.hidden) { drawTidy("plan", state.plans, state.hidden.plan); drawTidy("filter", state.filters, state.hidden.filter); } }
+// Hiding only shortens a list. Removing moves the file into Ring of Exiles' own folder, so both can be undone.
+async function changeList(path, body, done) {
+  const was = $("plan").value;
+  $("listsSaid").textContent = "";
+  try {
+    await api(path, body); await refresh();
+    const own = state.characters.find(x => x.id === $("character").value)?.last?.plan;  // its build may have just gone or come back
+    if ($("plan").value !== was || own && own !== was) { bringSetup(); forgetItem(); drawTidies(); run(false, !!own); }
+    $("listsSaid").textContent = done;
+  } catch (e) { if (tab === "Add build") $("listsSaid").textContent = e.message; else $("message").replaceChildren(notice("Could not change the list", [e.message], true)); }
+}
+const offList = x => x.removable ? ["Remove", "/api/remove", {id:x.id}, `Removed ${x.name}.`] : ["Hide", "/api/hide", {hide:[x.id]}, `Hid ${x.name}.`];
+function drawLists() {
+  const row = (x, note, act) => {
+    const line = el("div", null, "listed"), words = el("div", x.name); words.append(el("span", note, "tag"));
+    line.append(words);
+    if (act) { const b = el("button", act[0]); b.setAttribute("aria-label", `${act[0]} ${x.name}, ${note}`); b.onclick = () => changeList(act[1], act[2], act[3]); line.append(b); }
+    return line;
+  };
+  const group = (title, rows) => rows.length ? [el("h3", title), ...rows] : [];
+  const back = x => ["Put back", "/api/hide", {show:[x.id]}, `Put back ${x.name}.`];
+  keepPlace(() => $("lists").replaceChildren(
+    ...group("Builds", state.plans.map(x => row(x, x.where, offList(x)))),
+    ...group("Filters", state.filters.map(x => row(x, x.in_use ? "in use in game" : x.removable ? "local file" : "synced in game", x.in_use ? null : offList(x)))),
+    ...group("Hidden", [...state.hidden.plan, ...state.hidden.filter].map(x => row(x, "hidden", back(x)))),
+    ...group("Removed", state.removed.map(x => row(x, `${x.kind === "plan" ? "build" : "filter"}, removed ${new Date(x.when * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`,
+      ["Put back", "/api/remove", {back:x.id}, `Put back ${x.name}.`])))));
+}
+function drawTidy(kind, shown, hidden) {
+  const put = (text, path, body, done) => { const b = el("button", text); b.onclick = () => changeList(path, body, done); return b; };
+  const pick = shown.find(x => x.id === $(kind).value);
+  keepPlace(() => $(kind + "Tidy").replaceChildren(...[pick && shown.length > 1 && !pick.in_use && put(`${offList(pick)[0]} this one`, ...offList(pick).slice(1)),
+    hidden.length && put(`Show ${hidden.length} hidden`, "/api/hide", {show:hidden.map(x => x.id)}, "Showing them again.")].filter(Boolean)));
+}
+function drawTidies() { if (state.hidden) { drawTidy("plan", state.plans, state.hidden.plan); drawTidy("filter", state.filters, state.hidden.filter); drawLists(); } }
 function defaultGoals() { goals = {}; }
 // The build, character and goals picked last, when they were picked in another tab or by an agent. Only if this page showed the old
 // choice, so something picked here a moment ago is never replaced.
@@ -479,7 +520,7 @@ async function refresh(choose) {
   // Importing in Path of Building only changes its screen, so an old save usually means Ctrl + S was missed.
   const mine = state.characters.find(i => i.id === $("character").value), hours = mine ? Math.floor((Date.now() / 1000 - mine.modified) / 3600) : 0;
   if (hours >= 3) $("fresh").append(" ", el("b", `This save is ${hours < 48 ? hours + " hours" : Math.floor(hours / 24) + " days"} old. If you played since, import in Path of Building, then press Ctrl + S.`));
-  if (first) { if (s.goals && s.plan === $("plan").value) goals = s.goals; else defaultGoals(); }
+  if (first) { if (s.plan === $("plan").value && s.character === $("character").value) goals = {...s.goals}; else { bringSetup(); drawTidies(); } }
   return followed;
 }
 const DRAFTS = ["item", "text", "name", "search"];
@@ -512,7 +553,7 @@ function drawPrices() {
 const forgetItem = () => { $("itemDone").replaceChildren(); $("wear").hidden = true; };
 $("plan").onchange = () => { forgetItem(); drawTidies(); defaultGoals(); run(false, true); };
 $("filter").onchange = drawTidies;
-$("character").onchange = () => { forgetItem(); run(false, true); };
+$("character").onchange = () => { bringSetup(); forgetItem(); drawTidies(); run(false, true); };
 $("sound").onclick = () => {
   sound = sound ? (sound.close(), null) : new AudioContext();
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();

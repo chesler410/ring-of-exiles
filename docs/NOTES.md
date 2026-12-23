@@ -32,12 +32,16 @@
 ## Behaviour worth knowing
 
 - The server restarts when its code changes, and open pages reload. Starting it again replaces the running copy.
-- The page rechecks every 8 seconds. `cache/` can be deleted, but that also deletes imported builds, answers and atlas ticks.
+- The page rechecks every 8 seconds. `cache/` can be deleted, but that also deletes imported and removed builds, removed filters, answers and atlas ticks.
 - **Atlas changes** go to the server one at a time (`{"change": {"take": [id]}}`, or `drop`, `aim`, `unaim`), and whole lists from the page are
   refused, because a tab that was open for hours used to wipe newer ticks. `roe.py atlas --taken` still replaces the whole list. Taking a far
   point takes the way there, and nothing is unticked that would cut off other ticks. Undo lives in the page, so a reload forgets it.
 - **Several tabs:** `/api/state` carries a mark for the atlas and the masters, and a tab that is behind draws them again. Only a choice made on
   the page saves the plan, character and goals. A tab that just checks again sends `background` and follows a choice made elsewhere.
+- **Swapping characters:** `cache/pairs.json` keeps the build, goals and starting filter each character had last. Picking a character brings
+  them back, and a new character gets the newest build for its class. There is still one "Ring of Exiles.filter", so make it again after a swap.
+- **Removing** a build or filter moves its file to `cache/removed`, listed in `cache/removed.json`, and it can be put back. Synced files are left
+  alone, because they belong to the account. They can only be hidden. The filter the game is using cannot be removed.
 - Scores: points lost divided by effort (respec, then gems, then gear). Weights are judgement calls, in `core.py` and `assess.py`.
 - **Rolls:** Path of Building saves a roll as a range and a place in it, `{range:0.75}+(41-45)%`. `core.rolled` turns that into the real number. A plan that
   names a range is met by its low end.

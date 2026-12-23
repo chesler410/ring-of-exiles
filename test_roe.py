@@ -65,9 +65,9 @@ class Commands(unittest.TestCase):
 
     def test_a_found_character_can_be_turned_down(self):
         look, keep = mock.Mock(return_value={}), mock.Mock()
-        self.run_command("assess", "--character", "none", assessment=look, save_json=keep)
+        self.run_command("assess", "--character", "none", assessment=look, keep_choice=keep)
         self.assertEqual((look.call_args[0][0]["plan"], look.call_args[0][0]["character"]), ("p2", None))
-        self.assertEqual(keep.call_args[0][1]["character"], "none")
+        self.assertEqual(keep.call_args[0][1], "none")
         declined = {**STATE, "settings": {"plan": "p2", "character": "none"}}
         self.run_command("assess", state=mock.Mock(return_value=declined), assessment=look)
         self.assertIsNone(look.call_args[0][0]["character"])
@@ -77,8 +77,20 @@ class Commands(unittest.TestCase):
 
     def test_a_named_plan_is_remembered(self):
         keep = mock.Mock()
-        self.run_command("assess", "--plan", "frost", assessment=mock.Mock(return_value={}), save_json=keep)
-        keep.assert_called_once_with("settings.json", {"plan": "p1", "character": "c1", "goals": {}})
+        self.run_command("assess", "--plan", "frost", assessment=mock.Mock(return_value={}), keep_choice=keep)
+        keep.assert_called_once_with("p1", "c1", {})
+
+    def test_a_named_character_brings_its_own_build(self):
+        two = {**STATE, "characters": [*STATE["characters"], {"id": "c9", "name": "Knight", "last": {"plan": "p1", "goals": {"life": 5}}}]}
+        look = mock.Mock(return_value={})
+        self.run_command("check", "--character", "knight", state=mock.Mock(return_value=two), analyze=look, keep_choice=mock.Mock())
+        self.assertEqual({k: look.call_args[0][0][k] for k in ("plan", "character", "goals")}, {"plan": "p1", "character": "c9", "goals": {"life": 5}})
+
+    def test_removing_and_putting_back(self):
+        remove = mock.Mock(return_value={})
+        self.run_command("remove", "p1", remove=remove)
+        self.run_command("remove", "p1-5", "--back", remove=remove)
+        self.assertEqual([x[0][0] for x in remove.call_args_list], [{"id": "p1"}, {"back": "p1-5"}])
 
     def test_unknown_atlas_points_and_missing_files_are_said(self):
         code, _, err = self.run_command("atlas", "--targets", "7,999", atlas=mock.Mock(return_value={"trees": [], "targets": ["7"]}))
