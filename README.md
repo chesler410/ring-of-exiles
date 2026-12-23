@@ -13,7 +13,8 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 - **Gems:** what to level, and what each support really adds.
 - **Trees:** your next passive points in order, and the shortest way to the atlas points you want. Each atlas tree can say which guide or plan it follows. The atlas masters are there too.
 - **Into the game:** makes a file for the game's own Build Planner from your save and your plan, with your next points, gem swaps and what to look for in each
-  slot. How it looks in game has not been checked yet.
+  slot. How it looks in game has not been checked yet. It can also turn a Path of Building code into a game file as it is, and it keeps your own
+  notes from one export to the next.
 - **Shop:** trade site searches for your weakest slots, in the currency you choose.
 - **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
 

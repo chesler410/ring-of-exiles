@@ -123,11 +123,15 @@ def atlas(options):
 
 def game_build(options):
     """The in-game build as a preview. The file itself is only written where it is asked for."""
-    made = server.game_build({**body(options, partly=True), "stages": options.stages, "save": options.save})
+    made = server.game_build({**body(options, partly=True), "stages": options.stages, "plain": options.plain, "save": options.save})
     if options.file:
         with open(options.file, "x", encoding="utf-8", newline="\n") as handle:  # never over a file that is there
             handle.write(made["text"])
     return {k: v for k, v in made.items() if k != "text"}
+
+
+def keep_notes(options):
+    return server.keep_notes({**body(options, partly=True), **({"clear": True} if options.clear else {"text": read_text(options.file)})})
 
 
 def import_build(options):
@@ -153,6 +157,7 @@ COMMANDS = {
     "tree": (passive_tree, "which passive points to take next, and which are off the plan"),
     "atlas": (atlas, "the cheapest way to the atlas points you want"),
     "build": (game_build, "a build for the game's own planner: next points, gem swaps and gear notes for this character"),
+    "notes": (keep_notes, "keep your own notes from a .build file you wrote in, and put them in every build made from now on"),
     "filter": (make_filter, "write the Ring of Exiles loot filter"),
     "prices": (lambda o: server.prices(), "currency, rune, essence and gem prices"),
     "import": (import_build, "add a build or character from a code, a pobb.in link or a file"),
@@ -165,8 +170,8 @@ def parser():
     top = argparse.ArgumentParser(prog="roe.py", description="Ring of Exiles from the command line. Prints JSON.")
     commands = top.add_subparsers(dest="command", required=True)
     made = {name: commands.add_parser(name, help=text) for name, (_, text) in COMMANDS.items()}
-    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree", "build", "ask", "supports"}:
-        more = ', or "none" if it is not listed' if name in ("assess", "answer", "build", "supports") else ""
+    for name in set(made) & {"check", "item", "gems", "shop", "filter", "assess", "answer", "tree", "build", "notes", "ask", "supports"}:
+        more = ', or "none" if it is not listed' if name in ("assess", "answer", "build", "notes", "supports") else ""
         made[name].add_argument("--plan", help="id or part of the name; the last one used if left out" + more)
         made[name].add_argument("--character", help="id or part of the name; the last one used if left out" + more)
     made["setup"].add_argument("answers", nargs="*", metavar="name=value")
@@ -186,7 +191,7 @@ def parser():
     made["wear"].add_argument("slot", choices=server.worn.SLOTS, metavar="slot", help="one of: " + ", ".join(server.worn.SLOTS))
     made["wear"].add_argument("--character", help="id or part of the name; the last one used if left out")
     made["wear"].add_argument("--off", action="store_true", help="take it off again")
-    for name in ("item", "import", "wear"):
+    for name in ("item", "import", "wear", "notes"):
         made[name].add_argument("file", nargs="?", help="a file to read; standard input if left out")
     made["remove"].add_argument("id", help="its id under plans or filters, or with --back its id under removed")
     made["remove"].add_argument("--back", action="store_true", help="put it back where it was")
@@ -198,6 +203,8 @@ def parser():
     made["build"].add_argument("--file", help="also write it to this new file")
     made["build"].add_argument("--save", action="store_true", help="also put it in the game's BuildPlanner folder, as Ring of Exiles.build")
     made["build"].add_argument("--stages", action="store_true", help="give each coming passive its level as a level range. Not checked in game")
+    made["build"].add_argument("--plain", action="store_true", help="only the build as it is, with no advice. Needs no character")
+    made["notes"].add_argument("--clear", action="store_true", help="forget the notes kept for this build")
     made["filter"].add_argument("--base", help="the filter to start from; the one the game uses if left out")
     return top
 

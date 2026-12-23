@@ -56,6 +56,10 @@ All documented. `?` means optional. "Used before" is what the hand-made plans ha
 - Ids seen for slots: Weapon1, Weapon2, Offhand1, Helm1, BodyArmour1, Gloves1, Boots1, Amulet1, Belt1, Ring1, Ring2, Flask1 (life at `slot_x` 0, mana at 1) and
   Charm1 (`slot_x` 0 to 2). Offhand2 was not seen. It is allowed because Path of Building's second swap slot maps to it.
 - Real files put level ranges on skills, supports and slots, such as `[6, 100]` and `[14, 100]`. None put them on passives. Seen.
+- **Leaving `level_interval` out is not the same as `[1, 100]`.** Tested in the live game on 2026-05-29 (version 0.5.0) for poe2-build-forge: gear hints
+  without one did not show at all, and each gem showed only at its own unlock level. `builds.py` always writes one on gems and slots. Not tested again since 1.0.
+- A file made by poe2-build-forge loaded in the 0.5.0 planner: it was in the list by name, and drew the passive path. Seen.
+- Guide sites list some passives two or three times, also once per weapon set, and the game took those files. Seen. The plain file has a point once per weapon set.
 - There is no field for flags, stages, tabs, order or a checklist. Several files are the only way to have several stages, apart from level ranges.
 
 ## Markup
@@ -76,6 +80,15 @@ Only `b`, `m`, `r`, `i` and `rgb` were seen in synced plans. The hand-made plans
 - If the order of passives matters. One guide reports lines that show the points in sequence.
 - How notes are opened with a controller.
 - What happens with an unknown id.
+
+## The build as it is, and your own notes
+
+Both came from poe2-build-forge on 2026-12-23.
+
+- **As it is** (`roe.py build --plain`): turns a Path of Building save, code or `.build` file into a game file with no advice. What the data does not know is said.
+- **Your own notes** (`roe.py notes FILE`): takes the notes out of a `.build` file you wrote in and keeps them in `cache/notes.json`, one set per build. They go
+  above the advice, or replace the text in a plain file. A note whose passive, gem or slot is gone is kept and mentioned.
+- **Left behind on purpose:** level ranges guessed from Path of Building's tree stages. Not brought over: the build editor, share links and the hosted page.
 
 ## What `builds.py` decides
 

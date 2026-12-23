@@ -10,6 +10,7 @@
 | `assess.py` | Works out what a build is, its goals and what matters for it, and what to ask |
 | `places.py` | Finds the folders and keeps the setup answers |
 | `builds.py` | Writes a `.build` file for the game's own planner. The format is in `docs/BUILD-FILES.md` |
+| `notes.py` | The player's own notes on a build, kept apart so a new export does not lose them |
 | `loot.py` | Writes the filter |
 | `shop.py` | Writes trade site searches |
 | `trees.py`, `trees.js` | Passive and atlas trees |

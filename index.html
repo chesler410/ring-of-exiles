@@ -231,6 +231,9 @@
     <section id="gameBuild"><h2>Take it into the game</h2>
       <p>Makes a file for the game's own Build Planner from your newest save and the build above. It has your next passives in order, each gem swap, and what to keep or look for in each slot.</p>
       <label class="check"><input id="stages" type="checkbox"> Give each coming passive its level as a level range. How the game shows that has not been checked.</label>
+      <label class="check"><input id="plain" type="checkbox"> Only the build as it is, with no advice. This turns a Path of Building code into a game file, and needs no character.</label>
+      <div class="row" style="margin-top:12px"><label class="grow">Your own notes, from a .build file you wrote in. They go into every file made for this build.<input id="ownNotes" type="file" accept=".build,.json" style="display:block"></label><button id="dropNotes" hidden>Forget my notes</button></div>
+      <div id="notesSaid" role="status"></div>
       <div class="row" style="margin-top:12px"><button id="makeBuild" class="main">Preview</button><button id="downloadBuild" hidden>Download</button><button id="saveBuild" hidden>Save to the game's folder</button></div>
       <div id="buildSaid" role="status" style="margin-top:12px"></div>
       <pre id="buildPreview" class="small" tabindex="0" aria-label="What the build says" hidden></pre>
@@ -569,6 +572,9 @@ $("sound").onclick = () => {
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();
 };
 $("makeBuild").onclick = () => busy($("makeBuild"), "Making", () => gameBuild());
+$("ownNotes").onchange = async () => { const f = $("ownNotes").files[0]; if (f) await ownNotes({text:await f.text()}); $("ownNotes").value = ""; };
+$("dropNotes").onclick = () => ownNotes({clear:true});
+$("plain").onchange = () => { clearGameBuild(); $("stages").disabled = $("plain").checked; };
 $("saveBuild").onclick = () => busy($("saveBuild"), "Saving", () => gameBuild(true));
 $("stages").onchange = clearGameBuild;
 $("make").onclick = () => busy($("make"), "Making", async () => {

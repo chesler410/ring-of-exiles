@@ -189,14 +189,25 @@ function clearGameBuild(now) {
   if (typeof now === "string") { if (now === buildFor) return; buildFor = now; }
   buildTurn++;
   for (const id of ["downloadBuild", "saveBuild", "buildPreview"]) $(id).hidden = true;
-  $("buildSaid").replaceChildren();
+  $("buildSaid").replaceChildren(); $("notesSaid").replaceChildren(); $("dropNotes").hidden = true;
+}
+
+// Notes the player wrote in a .build file, kept for the build picked now.
+async function ownNotes(change) {
+  try {
+    const r = await api("/api/notes", {plan:$("plan").value, character:$("character").value, ...change});
+    clearGameBuild();
+    $("notesSaid").replaceChildren(el("p", r.own ? `Kept ${r.own} of your notes. Press Preview to see them in the build.` : "Your notes for this build are forgotten here. The file they came from is unchanged."));
+    $("dropNotes").hidden = !r.own;
+  } catch (e) { $("notesSaid").replaceChildren(el("p", e.message)); }
 }
 
 async function gameBuild(save) {
   const turn = ++buildTurn;
   try {
-    const r = await api("/api/game-build", {plan:$("plan").value, character:$("character").value, goals, stages:$("stages").checked, save:!!save});
+    const r = await api("/api/game-build", {plan:$("plan").value, character:$("character").value, goals, stages:$("stages").checked, plain:$("plain").checked, save:!!save});
     if (turn !== buildTurn) return;
+    $("dropNotes").hidden = !r.own;
     const how = "To use it, put the file in the BuildPlanner folder inside Documents, My Games, Path of Exile 2. The game watches that folder. You can also upload it to your account on pathofexile2.com.";
     const last = "Which menu opens it, and how each part looks in game, has not been checked.";
     $("buildSaid").replaceChildren(...[...(r.saved ? [`Saved as ${r.saved}. The game watches that folder.`] : [how]), last, ...r.notes].map(x => el("p", x)));

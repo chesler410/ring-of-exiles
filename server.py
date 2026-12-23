@@ -29,6 +29,7 @@ import item_check
 import lookup
 import loot
 import masters
+import notes as own
 import places
 import shop
 import suggest
@@ -693,13 +694,20 @@ def tree(body):
 
 def game_build(body):
     """A build for the game's own planner, from the newest save and the plan. Only `save` writes it to the game's folder."""
-    if not body.get("character"):
+    if not body.get("character") and not (body.get("plain") and body.get("plan")):
         raise core.BuildError("Add your character first. The Add build tab has the steps.")
-    data, mine_path = game_data(), pick(character_files(), body["character"])
+    data, words = game_data(), own_notes(body)
     plan_path = pick(plan_files(), body["plan"]) if body.get("plan") else None
-    mine = read_character(mine_path, data)
     plan = read_build(plan_path, data) if plan_path else None
     content = core.plan_content(plan_path.read_text(encoding="utf-8"))[1] if plan_path and plan_path.suffix != ".xml" else {}
+    mine_path = pick(character_files(), body["character"]) if body.get("character") and not (plan and body.get("plain")) else None
+    mine = read_character(mine_path, data) if mine_path else None
+
+    def done(out, said=()):
+        return {**out, "notes": [*said, *out["notes"]], "own": len(words), "saved": str(builds.save(out["text"], GAME)) if body.get("save") else None}
+
+    if body.get("plain"):
+        return done(builds.plain(plan or mine, content, data, words))
     result, _ = compare_builds(body, plan or mine, mine)
     view = nodes = report = None
     notes = []
@@ -713,8 +721,35 @@ def game_build(body):
     except core.BuildError as error:
         notes.append(f"No gem levels or damage figures, because Path of Building could not work them out. {error}")
     when = time.strftime("%Y-%m-%d", time.localtime(mine_path.stat().st_mtime))
-    out = builds.make(plan, content, mine, result, data, view, nodes, report, when, bool(body.get("stages")))
-    return {**out, "notes": notes + out["notes"], "saved": str(builds.save(out["text"], GAME)) if body.get("save") else None}
+    out = builds.make(plan, content, mine, result, data, view, nodes, report, when, bool(body.get("stages")), words)
+    return done(out, notes)
+
+
+def own_notes(body):
+    """The player's own notes for this build, or for the character when no build is followed."""
+    return load_json("notes.json", {}).get(body.get("plan") or body.get("character"), {})
+
+
+def keep_notes(body):
+    """Take the notes out of a .build file the player wrote in, and keep them for this build. `clear` forgets them."""
+    key = body.get("plan") or body.get("character")
+    if not key:
+        raise core.BuildError("Pick the build or character these notes are for first.")
+    pick(plan_files() if body.get("plan") else character_files(), key)
+    found = {}
+    if not body.get("clear"):
+        text = body.get("text") or ""
+        if builds.ours(text):
+            raise core.BuildError("That file was made here, so its notes are this tool's advice and not yours.")
+        core.parse_plan(text, game_data())
+        found = own.take(core.plan_content(text)[1])
+        if not found:
+            raise core.BuildError("That file has no notes in it.")
+    with LOCK:
+        kept = load_json("notes.json", {})
+        kept.pop(key, None)
+        save_json("notes.json", {**kept, key: found} if found else kept)
+    return {"own": len(found)}
 
 
 ATLAS = {}  # the loaded atlas tree, because reading it takes a moment
@@ -789,7 +824,7 @@ GET = {"/api/state": state, "/api/prices": prices, "/api/setup": setup, "/api/cr
 FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javascript"),
          "/more.js": ("more.js", "text/javascript"), "/ask.js": ("ask.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
-POST = {"/api/game-build": game_build, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
+POST = {"/api/game-build": game_build, "/api/notes": keep_notes, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report, "/api/ask": ask, "/api/supports": first_supports,
         "/api/hide": hide, "/api/remove": remove, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
         "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas_page, "/api/masters": atlas_masters}

@@ -9,10 +9,12 @@ import textwrap
 
 import assess
 import core
+import notes as own
 
 AUTHOR = "Ring of Exiles"  # how a file made here is told apart from one that was not
 FILE = "Ring of Exiles.build"
 TOP_LEVEL = 100
+ALWAYS = [1, TOP_LEVEL]  # without a level range the game showed no gear hints at all, and each gem only at its own unlock level
 NAME_LENGTH = 40  # the longest name seen in a real file. No limit is documented
 FONTS = set("rbiusml")
 COLOURS = set("red orange yellow green blue indigo violet black white grey bronze silver gold unique".split())
@@ -129,9 +131,9 @@ def problems(text, data):
         fields(where, row, "id", ("level_interval", "weapon_set", "additional_text"))
         if row.get("id") not in passives:
             out.append(f"{where} is not on the passive tree.")
-        elif row["id"] in seen:
+        elif (row["id"], row.get("weapon_set")) in seen:  # one point can be in both weapon sets
             out.append(f"{where} is listed twice.")
-        seen.add(str(row.get("id")))
+        seen.add((str(row.get("id")), row.get("weapon_set") if isinstance(row.get("weapon_set"), int) else None))
     for row in map(core.entry, rows["skills"]):
         where = f"Skill {row.get('id')}"
         fields(where, row, "id", ("level_interval", "additional_text", "support_skills"))
@@ -282,8 +284,8 @@ def skill_rows(plan, mine, content, compared, reports):
 
 
 def kept_levels(source):
-    """The plan's own level range, when the format allows it."""
-    return {"level_interval": source["level_interval"]} if interval_ok(source.get("level_interval")) else {}
+    """The plan's own level range when the format allows it, else every level."""
+    return {"level_interval": source["level_interval"] if interval_ok(source.get("level_interval")) else ALWAYS}
 
 
 # ---------------------------------------------------------------- gear
@@ -389,7 +391,7 @@ def slot_rows(plan, mine, content, data, following):
     for slot in core.SLOT_LABEL:
         have = mine["gear"].get(slot)
         if have and slot not in named and slot not in PLACE and (text := replace_text(have, stats)):
-            out.append({"inventory_id": slot, "additional_text": f"<b>{{You wear {bare(have['name'])}}}\nThe plan does not mention this slot.\n{text}"})
+            out.append({"inventory_id": slot, "level_interval": ALWAYS, "additional_text": f"<b>{{You wear {bare(have['name'])}}}\nThe plan does not mention this slot.\n{text}"})
     return out, weak and (core.SLOT_LABEL[weak[1]], weak[5], weak[3])
 
 
@@ -499,13 +501,13 @@ def shown(doc, data):
     out += ["", "INVENTORY, on hover over the slot's marker"]
     for s in doc["inventory_slots"]:
         label = core.SLOT_LABEL.get(s["inventory_id"]) or ("Charm" if s["inventory_id"] == "Charm1" else "Flask") + f" {s.get('slot_x', 0) + 1}"
-        block(label + (f", unique {s['unique_name']}" if s.get("unique_name") else ""), s["additional_text"])
+        block(label + (f", unique {s['unique_name']}" if s.get("unique_name") else ""), s.get("additional_text", ""))
     return "\n".join(out)
 
 
-def make(plan, content, mine, result, data, view=None, nodes=None, gems=None, when="", stages=False):
+def make(plan, content, mine, result, data, view=None, nodes=None, gems=None, when="", stages=False, mine_too=None):
     """The file and a preview of it. `plan` is None when there is only a character. `content` is the plan file's own JSON, if it was one.
-    `stages` gives each coming passive the level it can be taken at as its level range."""
+    `stages` gives each coming passive the level it can be taken at as its level range. `mine_too` has the player's own notes."""
     following, notes = plan is not None, []
     plan = {**(plan or mine)}
     passive_ids = {p["id"] for p in data["passives"].values()}
@@ -546,12 +548,79 @@ def make(plan, content, mine, result, data, view=None, nodes=None, gems=None, wh
     if code:
         doc["ascendancy"] = code
     doc.update(passives=passives, skills=skill_rows(plan, mine, content, compared, reports) if following else [
-        {"id": s["ids"][0], "support_skills": s["ids"][1:]} for s in plan["skills"]], inventory_slots=slots)
+        gem_entry(s["ids"]) for s in plan["skills"]], inventory_slots=slots)
+    return finish(doc, data, notes + (view["notes"] if view else []), mine_too)
+
+
+def gem_entry(ids):
+    """A skill and its supports, without a word about them."""
+    return {"id": ids[0], "level_interval": ALWAYS, **({"support_skills": [{"id": x, "level_interval": ALWAYS} for x in ids[1:]]} if ids[1:] else {})}
+
+
+def finish(doc, data, said, mine_too, over=False):
+    """Add the player's own notes, check the file and show it. `over` puts a note in place of what the build says there."""
+    lost = own.put(doc, {k: safe(v) for k, v in (mine_too or {}).items()}, over)
+    if lost:
+        said = [*said, f"{len(lost)} of your own notes had no place in this build, because it does not have: {', '.join(bare(x) for x in lost[:5])}"
+                       f"{' and more' if len(lost) > 5 else ''}. They are still kept."]
     text = json.dumps(doc, ensure_ascii=False, indent=1)
     wrong = problems(text, data)
     if wrong:
         raise core.BuildError("The build did not pass its own check, so it was not made. " + " ".join(wrong[:3]))
-    return {"name": doc["name"], "file": FILE, "text": text, "preview": shown(doc, data), "notes": notes + (view["notes"] if view else [])}
+    return {"name": doc["name"], "file": FILE, "text": text, "preview": shown(doc, data), "notes": said}
+
+
+def safe(text):
+    """Someone's own text. Its markup stays when the format allows it."""
+    text = text.replace("\u2013", "-").replace("\u2014", "-").strip()
+    return bare(text) if markup_problem(text) else text
+
+
+def plain(plan, content, data, mine_too=None):
+    """The build as it is, with no advice: a Path of Building save or code, or a .build file, turned into a file for the game."""
+    known, lost, seen = {p["id"] for p in data["passives"].values()}, [], set()
+    if plan.get("unmapped"):
+        lost.append(f"{plan['unmapped']} passives")
+
+    def keep(row, *more):
+        """The parts of an entry the format allows."""
+        text = safe(row["additional_text"]) if isinstance(row.get("additional_text"), str) else ""
+        return {k: row[k] for k in more if row.get(k)} | ({"additional_text": text} if text else {})
+
+    passives = []
+    for row in map(core.entry, content.get("passives") or [{"id": x, "weapon_set": plan.get("weapon_sets", {}).get(x)} for x in plan["passives"]]):
+        mark = (row["id"], row.get("weapon_set") or None)
+        if row["id"] not in known:
+            lost.append(row["id"])
+        elif mark not in seen:  # guide sites list some points two or three times
+            seen.add(mark)
+            passives.append({"id": row["id"], **(kept_levels(row) if "level_interval" in row else {}), **keep(row, "weapon_set")})
+    skills = []
+    for row in map(core.entry, content.get("skills") or ([] if content else [gem_entry(s["ids"]) for s in plan["skills"]])):
+        if not known_gem(row["id"], data, False):
+            lost.append(row["id"])
+            continue
+        supports = [core.entry(x) for x in row.get("support_skills") or []]
+        lost += [x["id"] for x in supports if not known_gem(x["id"], data)]
+        supports = [{"id": x["id"], **kept_levels(x), **keep(x)} for x in supports if known_gem(x["id"], data)]
+        made = {"id": row["id"], **kept_levels(row), **keep(row), **({"support_skills": supports} if supports else {})}
+        if made not in skills:  # Path of Building can hold the same group once for each weapon set
+            skills.append(made)
+    slots = [{"inventory_id": x["inventory_id"], **kept_levels(x), **keep(x, "slot_x", "slot_y", "unique_name")} for x in gear_entries(plan, content)]
+    lost += [str(x.get("inventory_id")) for x in content.get("inventory_slots") or [] if x.get("inventory_id") not in SLOTS]
+    code = plan.get("ascendancy") if plan.get("ascendancy") in assess.ASCENDANCY else next(
+        (k for k, v in assess.ASCENDANCY.items() if v == plan.get("ascendancy")), None)
+    doc = {"name": textwrap.shorten(bare(plan["name"]), NAME_LENGTH, placeholder="") or "Build", "author": AUTHOR}
+    if isinstance(plan.get("link"), str) and re.match(r"https?://", plan["link"]):
+        doc["link"] = bare(plan["link"])
+    about = content.get("description") if content else plan.get("about")
+    doc["description"] = "\n\n".join(filter(None, (f"By {bare(plan['author'])}." if plan.get("author") else "",
+                                                  bare(core.strip_markup(about)) if isinstance(about, str) else "")))
+    if code:
+        doc["ascendancy"] = code
+    doc.update(passives=passives, skills=skills, inventory_slots=slots)
+    said = [f"Left out, because the game data here does not know them: {', '.join(bare(core.gem_key(x)) for x in dict.fromkeys(lost))}."] if lost else []
+    return finish(doc, data, said, mine_too, over=True)
 
 
 def ours(text):

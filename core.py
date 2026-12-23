@@ -208,6 +208,9 @@ def parse_pob(text, data, name="Path of Building import"):
     numbers = [n for n in (spec.get("nodes") or "").split(",") if n] if spec is not None else []
     passives = [data["passives"][n]["id"] for n in numbers if n in data["passives"]]
 
+    sets = {data["passives"][n]["id"]: number for number in (1, 2) for box in (spec.findall(f"WeaponSet{number}") if spec is not None else [])
+            for n in (box.get("nodes") or "").split(",") if n in data["passives"]}
+
     warnings = []
     config = active("Config", "ConfigSet", "activeConfigSet")
     quests = [x for x in config.findall("Input") if (x.get("name") or "").startswith("quest")] if config is not None else []
@@ -244,7 +247,8 @@ def parse_pob(text, data, name="Path of Building import"):
     return {
         "name": name, "author": None, "link": None, "updated": None, "level": int(build.get("level") or 0),
         "class": kind, "ascendancy": ascendancy,
-        "skills": skills, "gear": gear, "stats": stats, "passives": passives,
+        "skills": skills, "gear": gear, "stats": stats, "passives": passives, "weapon_sets": sets,
+        "about": re.sub(r"\^(?:x[0-9A-Fa-f]{6}|\d)", "", root.findtext("Notes") or "").strip(),  # without its colour codes
         "unmapped": len(numbers) - len(passives), "warnings": warnings, "main_skill": main_skill,
     }
 
