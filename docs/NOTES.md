@@ -15,6 +15,7 @@
 | `trees.py`, `trees.js` | Passive and atlas trees |
 | `masters.py` | The atlas masters, typed in by hand because the game data tables do not list them |
 | `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
+| `lookup.py`, `pob/lookup.lua` | Answers questions about skills and supports from the game data |
 | `index.html`, `more.js` | The page |
 | `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |
 | `.claude/skills`, `.agents/skills` | The same skill twice, because agents look in different places. A test keeps them equal |
@@ -49,6 +50,10 @@
   them is kept in `cache/quests.json` and put back on a working copy. The save itself is never changed.
 - **Trade links** only search. Stat ids come from Path of Building's `Data/TradeSiteStats.lua`.
 - **Gem damage** treats each skill alone, cast without a break. Combos are not counted.
+- **Asking about gems:** `lookup.ask` returns a sentence, one gem or lists, and `source` with the version. Path of Building reads its own tables once
+  and `cache/gem-lookup.json` keeps them until its files change. A gem's tier is the lowest uncut gem level it is made from. Whether a gem
+  "gives" or "uses" something is read from the wording of one sentence, so that sentence must always be shown with it. The support rules copy
+  `canGrantedEffectSupportActiveSkill`, and a test compares every pair with the original when Path of Building is installed.
 - **Item checks** do not cover charms and jewels. Empty sockets count as empty.
 - `pob/HeadlessWrapper.lua` and `_SimpleGraphic.def.lua` come from Path of Building 2 v0.26.0 (see `pob/LICENSE.md`). If an update breaks the
   calculator, fetch both again from the matching release.

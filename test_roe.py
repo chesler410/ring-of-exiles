@@ -123,6 +123,11 @@ class Commands(unittest.TestCase):
         self.assertEqual(atlas.call_args[0][0], {"targets": ["7", "8"]})
         self.assertEqual([x["id"] for x in self.run_command("atlas", "--find", "storm", atlas=atlas)[1]], ["7"])
 
+    def test_a_question_needs_no_quotes(self):
+        with mock.patch.object(roe.lookup, "ask", return_value={"kind": "nothing"}) as ask:
+            self.assertEqual(self.run_command("ask", "supports", "for", "cyclone", "--level", "12", "--weapon", "sword")[1], {"kind": "nothing"})
+        ask.assert_called_once_with("supports for cyclone", 12, "sword", None, None)
+
     def test_the_filter_starts_from_the_one_in_use(self):
         make = mock.Mock(return_value={})
         self.run_command("filter", make_filter=make)

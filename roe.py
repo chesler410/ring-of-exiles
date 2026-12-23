@@ -8,6 +8,7 @@ import sys
 import urllib.error
 
 import core
+import lookup
 import server
 
 
@@ -141,6 +142,7 @@ COMMANDS = {
     "item": (lambda o: server.compare_item({**body(o), "item": read_text(o.file)}), "is this item better? Reads item text copied in game"),
     "wear": (wear, "count an item as worn until the next Path of Building save"),
     "gems": (lambda o: server.gem_report(body(o)), "what to level, and what each support adds"),
+    "ask": (lambda o: lookup.ask(" ".join(o.question), o.level, o.weapon, o.tag, o.kind), "look up skills and supports in the game data, in plain words"),
     "shop": (lambda o: server.shopping({**body(o), "budget": o.budget, "strict": o.strict}), "trade site searches, weakest slot first"),
     "tree": (passive_tree, "which passive points to take next, and which are off the plan"),
     "atlas": (atlas, "the cheapest way to the atlas points you want"),
@@ -162,6 +164,11 @@ def parser():
         made[name].add_argument("--plan", help="id or part of the name; the last one used if left out" + more)
         made[name].add_argument("--character", help="id or part of the name; the last one used if left out" + more)
     made["setup"].add_argument("answers", nargs="*", metavar="name=value")
+    made["ask"].add_argument("question", nargs="*", help='for example: "ready stance", "supports for cyclone", "what gives frenzy charges"')
+    made["ask"].add_argument("--level", type=int, help="character level: only gems it can use")
+    made["ask"].add_argument("--weapon", help="only skills for this weapon, such as sword")
+    made["ask"].add_argument("--tag", help="only gems with this tag, such as lightning")
+    made["ask"].add_argument("--kind", choices=("skill", "support"))
     made["answer"].add_argument("question", help="the id of the question")
     made["answer"].add_argument("value", nargs="?", help="one of the options it offers")
     made["answer"].add_argument("--undo", action="store_true", help="take the answer back")
