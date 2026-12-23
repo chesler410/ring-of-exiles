@@ -302,9 +302,10 @@ def last_setup(character, plans, pairs, settings):
     """What to show when this character is picked: the build it followed last, else the newest one for its class."""
     kept = pairs.get(character["id"]) or (settings if settings.get("character") == character["id"] else {})
     usable = [x for x in plans if not x.get("error")]
-    if any(x["id"] == kept.get("plan") for x in usable):
-        return {"plan": kept["plan"], "goals": kept.get("goals") or {}, "filter": kept.get("filter")}
     fits = [x for x in usable if x.get("class") and x["class"] == character.get("class")]
+    # A build for another class was only being looked at, unless there is nothing better.
+    if any(x["id"] == kept.get("plan") and (x in fits or not x.get("class") or not fits) for x in usable):
+        return {"plan": kept["plan"], "goals": kept.get("goals") or {}, "filter": kept.get("filter")}
     return {"plan": max(fits, key=lambda x: x["modified"])["id"] if fits else None, "goals": {}, "filter": kept.get("filter")}
 
 

@@ -185,9 +185,15 @@ class Swapping(unittest.TestCase):
         left = [x for x in self.PLANS if x["id"] != "old"]  # its build was removed
         self.assertEqual(server.last_setup({"id": "d", "class": "Duelist"}, left, pairs, settings)["plan"], "new")
 
+    def test_looking_at_another_class_does_not_stick(self):
+        pairs = {"w": {"plan": "new", "goals": {"life": 1}}}  # a Duelist build, opened while the Witch was picked
+        found = server.last_setup({"id": "w", "class": "Witch"}, self.PLANS, pairs, {})
+        self.assertEqual((found["plan"], found["goals"]), ("lich", {}))
+        self.assertEqual(server.last_setup({"id": "m", "class": "Monk"}, self.PLANS, {"m": {"plan": "new"}}, {})["plan"], "new")
+
     def test_the_choice_made_before_this_was_kept_per_character_still_counts(self):
-        found = server.last_setup({"id": "w", "class": "Witch"}, self.PLANS, {}, {"plan": "old", "character": "w", "goals": {"life": 1}})
-        self.assertEqual((found["plan"], found["goals"]), ("old", {"life": 1}))
+        found = server.last_setup({"id": "w", "class": "Witch"}, self.PLANS, {}, {"plan": "lich", "character": "w", "goals": {"life": 1}})
+        self.assertEqual((found["plan"], found["goals"]), ("lich", {"life": 1}))
 
 
 class Quests(unittest.TestCase):
