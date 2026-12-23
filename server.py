@@ -787,7 +787,7 @@ def credits():
 
 GET = {"/api/state": state, "/api/prices": prices, "/api/setup": setup, "/api/credits": credits}
 FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javascript"),
-         "/more.js": ("more.js", "text/javascript"),
+         "/more.js": ("more.js", "text/javascript"), "/ask.js": ("ask.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
 POST = {"/api/game-build": game_build, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
         "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report, "/api/ask": ask, "/api/supports": first_supports,

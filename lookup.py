@@ -290,6 +290,8 @@ def words(text):
 
 
 def singular(word):
+    if len(word) > 4 and word.endswith("ies"):  # enemies, abilities
+        return word[:-3] + "y"
     return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 
@@ -498,8 +500,21 @@ def answer(text, data, gems, filters):
         found = pattern.match(text)
         if found:
             named = [] if only else by_name(found["topic"], every)
-            return about(named) if named else keyword(found["topic"], data, gems, only)
-    return worded(text, every, gems) or keyword(text, data, gems, None)
+            made = about(named) if named else keyword(found["topic"], data, gems, only)
+            if made:
+                return made
+    return worded(text, every, gems) or keyword(text, data, gems, None) or inside(text, data, gems)
+
+
+COMMON = {"skill", "support", "attack", "spell", "gem", "level", "damage", "enemy", "ally"}  # in nearly every question, so not what it is about
+
+
+def inside(text, data, gems):
+    """A longer question that has one name in it, such as "what does War Banner do for my friend". The longest name counts."""
+    asked, names = f" {simple(text)} ", {simple(x): x for x in [*data["keywords"], *(g["name"] for g in data["gems"])]}
+    name = max((x for x in names if len(x) > 3 and x not in COMMON and f" {x} " in asked), key=len, default=None)
+    exact = by_name(name, data["gems"]) if name else []
+    return about(exact) if exact else keyword(names[name].lower(), data, gems, None) if name else None
 
 
 def about(exact):

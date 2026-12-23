@@ -24,4 +24,18 @@ end
 local function check()
 	if __mainObject__.promptMsg then error(tostring(__mainObject__.promptMsg):gsub("%^%d", ""), 0) end
 end
-return { home = home, read = read, finish = finish, check = check, json = json }
+-- Path of Building starts with a level 82 or higher boss as the enemy. A character on the way up misses that most of the time, which
+-- makes accuracy look far better than it is. An ordinary enemy of its own level is fairer. Only the copy in memory is changed.
+local function ordinary()
+	build.configTab.input.enemyIsBoss = "None"
+	build.configTab.input.enemyLevel = build.characterLevel
+	build.configTab:BuildModList()
+end
+-- The same for a character that is not in maps yet, unless the player chose an enemy in Path of Building.
+local function fair()
+	-- Path of Building fills in its own defaults when it loads, so only the save tells what the player chose.
+	local save = read(os.getenv("ROE_BUILD"))
+	local chosen = save:find('<Input[^>]*name="enemyLevel"') or save:find('<Input[^>]*name="enemyIsBoss"')
+	if build.characterLevel < 65 and not chosen then ordinary() end
+end
+return { ordinary = ordinary, fair = fair, home = home, read = read, finish = finish, check = check, json = json }

@@ -5,6 +5,7 @@ local pob = dofile(os.getenv("ROE_HOME") .. "/start.lua")
 local ok, problem = pcall(function()
 	loadBuildFromXML(pob.read(os.getenv("ROE_BUILD")), "gems")
 	pob.check()
+	pob.fair()
 	local groups = build.skillsTab.socketGroupList
 	local function measure(index)
 		build.mainSocketGroup = index
@@ -91,6 +92,7 @@ local ok, problem = pcall(function()
 		end
 	end
 	pob.check()
+	result.enemy = build.calcsTab.mainEnv.enemyLevel
 	pob.finish(result)
 end)
 if not ok then pob.finish({ error = "Path of Building could not calculate that: " .. tostring(problem):sub(1, 300) }) end

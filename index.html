@@ -76,6 +76,14 @@
 </style>
 <style>
   .listed { display:flex; gap:14px; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); } .listed > div { min-width:0; overflow-wrap:anywhere; } .listed button { flex:none; padding:4px 12px; font-size:14px; }
+  #askForm { display:flex; gap:8px; align-items:end; flex:2 1 340px; } #ask { display:block; width:100%; } #answer { border-color:var(--edge); }
+  .askBar { display:flex; justify-content:flex-end; gap:16px; } .askBar + h2 { margin-top:0; outline:none; } #answer h3 { font-size:16px; margin:14px 0 6px; } #answer form { margin:14px 0; }
+  .link, .link:hover, .link:active { background:none; border:0; box-shadow:none; padding:0; color:var(--accent); text-decoration:underline; text-underline-offset:3px; font-weight:600; text-align:left; } .link:hover { color:var(--text); }
+  .chips { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; } .chips .tag { margin:0; } .chips > button:not(.link) { padding:4px 12px; font-size:14px; }
+  .chip { font-size:13px; line-height:1.45; border:1px solid; border-radius:5px; padding:1px 8px; }
+  .pick { display:grid; grid-template-columns:56px 1fr; gap:2px 10px; padding:9px 0; border-top:1px solid var(--line); } .pick.plain { display:block; padding:0; border:0; } .pick > b { color:var(--dim); font-size:14px; line-height:24px; } .pick p { margin:2px 0 0; }
+  .lines { list-style:none; margin:0 0 10px; padding:0; } .lines li { padding:7px 0; margin:0; border-top:1px solid var(--line); } .lines li:first-child { border-top:0; }
+  .fresh { color:var(--dim); font-size:13px; border-top:1px solid var(--line); padding-top:10px; margin-top:16px; }
   #lists h3 { margin:18px 0 4px; font-size:16px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .picks { padding:12px 18px 16px; align-items:start; } .picks .tidy { justify-content:space-between; } .picks .tidy button, .picks label { padding:0; line-height:24px; }
@@ -150,10 +158,12 @@
     <button id="whereDone" class="main" style="margin-top:16px">These are right</button> <span id="whereSaid" role="status"></span>
   </section>
   <section class="row picks">
+    <form id="askForm" role="search"><label class="grow">Ask about a skill, support or keyword<input id="ask" type="search" autocomplete="off" maxlength="200" aria-keyshortcuts="/" placeholder="Empty: supports for you now"></label><button class="main">Ask</button></form>
     <div class="grow"><div class="tidy"><label for="plan">Build to follow</label><div id="planTidy" class="tidy"></div></div><select id="plan"></select></div>
     <div class="grow"><label for="character">Your character</label><select id="character"></select></div>
   </section>
   <p id="say" class="sr" role="status"></p>
+  <section id="answer" aria-label="Answer" hidden></section>
   <div id="message" role="status"><p class="dim">Reading your build and your character.</p></div>
 
   <div data-tab="Check item">
@@ -742,5 +752,6 @@ for (const id of DRAFTS) { $(id).value = sessionStorage.getItem(id) ?? $(id).val
 openTab(hashTab());
 refresh().then(() => run()).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true))).finally(() => { nextWatch = setTimeout(watch, 8000); });
 </script>
+<script src="/ask.js"></script>
 </body>
 </html>

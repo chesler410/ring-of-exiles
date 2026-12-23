@@ -197,6 +197,12 @@ class Questions(unittest.TestCase):
         with self.assertRaises(core.BuildError):
             lookup.ask("  ")
 
+    def test_a_name_inside_a_longer_question_is_answered(self):
+        found = lookup.ask("what does big swing do for my friend")
+        self.assertEqual((found["kind"], found["title"]), ("skill", "Big Swing"))
+        self.assertEqual(lookup.ask("my friend has bigger swings")["kind"], "none")
+        self.assertEqual(lookup.ask("best skill for a new friend")["kind"], "none")
+
     def test_loose_matches_say_so(self):
         found = lookup.ask("fury hit harder")
         self.assertEqual((self.names(found), found["loose"]), ({"mentions": ["Big Swing"]}, True))

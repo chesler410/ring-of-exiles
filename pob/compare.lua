@@ -10,6 +10,7 @@ local SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boot
 local ok, problem = pcall(function()
 	loadBuildFromXML(read(os.getenv("ROE_BUILD")), "compare")
 	check()
+	pob.fair()
 	local item = new("Item"):Item(read(os.getenv("ROE_ITEM")):gsub("\r", ""))
 	if not item.base then finish({ error = "Path of Building does not recognise that item. Copy it in game with Ctrl + C and paste all of it." }) return end
 	item:BuildModList()

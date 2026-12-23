@@ -17,7 +17,7 @@
 | `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
 | `lookup.py`, `pob/lookup.lua` | Answers questions about skills and supports from the game data |
 | `suggest.py`, `pob/supports.lua` | Which supports to put in a character's skills now, for any build |
-| `index.html`, `more.js` | The page |
+| `index.html`, `more.js`, `ask.js` | The page. `ask.js` is the Ask box and its answers |
 | `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |
 | `.claude/skills`, `.agents/skills` | The same skill twice, because agents look in different places. A test keeps them equal |
 
@@ -60,6 +60,8 @@
   parts of a skill, so it ranks supports and is not real damage per second. When the sums show no difference the gain is null, never 0. The number
   of sockets (2) and the highest uncut support level (that of the best support in use) are assumptions, and the answer gives both. One support can
   go in several skills, but not twice in one skill. `pob/gems.lua` still uses the default enemy.
+- **Enemy:** below level 65, gem and item sums use an ordinary enemy of the character's level, unless the save names an enemy. From 65 on they use
+  Path of Building's own default, a high level boss.
 - **Item checks** do not cover charms and jewels. Empty sockets count as empty.
 - `pob/HeadlessWrapper.lua` and `_SimpleGraphic.def.lua` come from Path of Building 2 v0.26.0 (see `pob/LICENSE.md`). If an update breaks the
   calculator, fetch both again from the matching release.

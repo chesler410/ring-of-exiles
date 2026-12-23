@@ -1,5 +1,6 @@
 """Run: python -m unittest   (from this folder). Uses made-up gems and results. The last class needs Path of Building 2 and is skipped without it."""
 import json
+import re
 import unittest
 from unittest import mock
 
@@ -91,6 +92,12 @@ class Now(unittest.TestCase):
         self.assertIn("slash twice", found[0]["why"])
         self.assertEqual(self.now(skill(SPIN))[0]["combos"], [])
 
+    def test_words_in_nearly_every_gem_do_not_link_two_skills(self):
+        gives = {"id": "a", "name": "A", "lines": ["Inflicts Exposure on [Enemy|Enemies]."]}
+        uses = {"id": "b", "name": "B", "lines": ["Consumes [Enemy|Enemies]."]}
+        with mock.patch.object(lookup, "roles_of", lambda g, _: {"gives": "x"} if g is gives else {"uses": "y"}), mock.patch.object(lookup, "KEYWORD", re.compile("Enemies")):
+            self.assertEqual(suggest.combos([gives, uses]), [])
+
     def test_a_skill_from_an_item_gets_no_picks_but_counts_for_combos(self):
         found = self.now(skill(SPIN), skill(LEAP, from_item=True))[0]
         self.assertEqual(([x["name"] for x in found["skills"]], len(found["combos"])), (["Spinning Cut"], 1))
@@ -118,6 +125,13 @@ class Installed(unittest.TestCase):
     def test_the_enemy_is_of_the_characters_own_level(self):
         self.assertEqual((self.found["character"], self.found["enemy"]), (2, 2))
         self.assertGreater(self.found["chance"], 90)
+
+    def test_the_gems_tab_uses_a_fair_enemy_until_maps(self):
+        chosen = SAVE.replace("<Items ", '<Config activeConfigSet="1"><ConfigSet id="1"><Input name="enemyLevel" number="40"/></ConfigSet></Config><Items ')
+        later = SAVE.replace('level="2"', 'level="70"')
+        low, own, high = (item_check.calculate("gems.lua", x)["enemy"] for x in (SAVE, chosen, later))
+        self.assertEqual((low, own), (2, 40))  # the character's level, and the one the player set
+        self.assertGreater(high, 70)
 
     def test_the_picks_fit_the_attributes(self):
         self.assertEqual([(x["added"], len(x["picks"])) for x in self.own], [(False, 2), (True, 2)])

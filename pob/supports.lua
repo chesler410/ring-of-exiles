@@ -41,11 +41,7 @@ local ok, problem = pcall(function()
 		return { level = level or 1, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true, gemId = gem.id,
 			nameSpec = gem.name, skillId = gem.grantedEffectId, gemData = gem }
 	end
-	-- Path of Building starts with a level 82 or higher boss as the enemy. A new character misses that most of the time, which makes
-	-- accuracy look far better than it is. An ordinary enemy of the character's own level is fairer. Only this copy is changed.
-	build.configTab.input.enemyIsBoss = "None"
-	build.configTab.input.enemyLevel = build.characterLevel
-	build.configTab:BuildModList()
+	pob.ordinary()
 	local added = {}
 	for _, new in ipairs(wanted.add or {}) do
 		local group = { label = "", enabled = true, gemList = { instance(data.gems[new.id], new.level) } }
