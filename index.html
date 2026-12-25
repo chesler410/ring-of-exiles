@@ -155,6 +155,7 @@
     <h2>Where are your game files?</h2>
     <p>Every PC is different, so please check these. They are only guesses until you say so. Leave the Path of Building ones alone if you don't use it.</p>
     <div id="whereFolders" style="display:grid;gap:12px"></div>
+    <p class="dim small" style="margin-top:12px">Use it at your own risk. Grinding Gear Games has not reviewed or approved this tool. Its rules warn that using programs that interact with the game or its files can cost you your account. Ring of Exiles never touches the running game. It reads the builds, filters and settings the game keeps in your Documents folder, and writes only its own filter and build file there, when you ask.</p>
     <button id="whereDone" class="main" style="margin-top:16px">These are right</button> <span id="whereSaid" role="status"></span>
   </section>
   <section class="row picks">
@@ -242,17 +243,17 @@
   </div>
 
   <section data-tab="Loot filter"><h2>Loot filter</h2>
-    <p>Makes a copy of a filter that gets loud for drops that sell, and for gear that could beat yours. Your own filter is not changed.</p>
-    <p><span class="swatch" style="background:#ffd700;color:#000;border-color:#fff">Gold and orange</span> sells for exalted.
+    <p>Makes a copy of a filter that gets loud for gear that could beat yours, and for map items. Your own filter is not changed. Currency keeps the look of the filter you start from, so start from one by NeverSink or FilterBlade.</p>
+    <p><span id="priceKey" hidden><span class="swatch" style="background:#ffd700;color:#000;border-color:#fff">Gold and orange</span> sells for exalted.</span>
       <span class="swatch" style="background:#c800a0;color:#fff;border-color:#ffe13c">Magenta</span> could be an upgrade.
       <span class="swatch" style="background:#691eb4;color:#fff;border-color:#dcaaff">Purple</span> map items.
       <span class="swatch" style="background:#0f4b8c;color:#fff;border-color:#78c8ff">Blue</span> Waystones.</p>
-    <p class="dim small">A filter cannot read an unidentified item, so identify it, then use the Check item tab. Prices move and so does your gear, so make it again every day or two.</p>
+    <p class="dim small">A filter cannot read an unidentified item, so identify it, then use the Check item tab. Make it again when your gear changes.</p>
     <div class="row"><label class="grow">Start from<select id="filter"></select></label><button id="make" class="main">Make filter</button></div><div id="filterTidy" class="tidy"></div>
     <div id="filterDone" role="status" style="margin-top:12px"></div>
     <h2 style="margin-top:20px">What to show and when to make a sound</h2>
     <div class="row">
-      <label>Sound from, in exalted<input id="soundFrom" type="number" min="1"></label>
+      <label id="priceSound" hidden>Sound from, in exalted<input id="soundFrom" type="number" min="1"></label>
       <label>Waystones from tier<input id="stone" type="number" min="1" max="16"></label>
       <label class="grow">Always show these items, with commas between<input id="always" style="display:block;width:100%"></label>
     </div>
@@ -300,20 +301,19 @@
   </section>
   </div>
 
-  <section data-tab="Prices"><h2>Prices</h2>
-    <p class="dim small" id="priceInfo" role="status">Loading prices</p>
-    <label>Search for an item<input id="search" type="search" style="display:block;width:320px"></label>
-    <p id="priceCount" class="dim small" role="status" style="margin:8px 0"></p>
-    <div class="scroll narrow"><table id="prices"></table></div>
-    <p class="dim small" style="margin-top:12px">Rare gear has no public price feed. Check those in game with Ctrl + D in Exiled Exchange 2.</p>
-  </section>
+  <div data-tab="Fellowship">
+    <section><h2>The fellowship</h2>
+      <p>No single tool carries you through Wraeclast. Each of these does its part better than we could, and Ring of Exiles brings them together.</p>
+    </section>
+    <div id="fellowship"></div>
+  </div>
 
   <div data-tab="Setup">
     <section><h2>Setup</h2>
       <label>What are you playing, and what bothers you most? Your AI agent reads this, if you connect one
         <textarea id="about" rows="2" maxlength="1000" style="min-height:60px;margin-bottom:12px"></textarea></label>
       <div class="row">
-        <label>League<select id="league"></select></label>
+        <label>League<input id="league" list="leagues" maxlength="60" autocomplete="off" style="display:block"><datalist id="leagues"></datalist></label>
         <label>Search trade for items priced in<select id="currency"></select></label>
       </div>
       <h2 style="margin-top:20px">Folders</h2>
@@ -342,7 +342,7 @@
     <p>Ring of Exiles joins up other people's work. Please visit and support them.</p>
     <ul id="credits" style="display:grid;gap:12px;padding-left:20px"></ul>
   </section>
-  <footer><p>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p></footer>
+  <footer><p>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p><p>Use it at your own risk. Grinding Gear Games has not reviewed or approved this tool. Its rules warn that using programs that interact with the game or its files can cost you your account. Ring of Exiles never touches the running game. It reads the builds, filters and settings the game keeps in your Documents folder, and writes only its own filter and build file there, when you ask.</p></footer>
 </main>
 <script src="/trees.js"></script>
 <script src="/more.js"></script>
@@ -350,7 +350,7 @@
 const $ = id => document.getElementById(id);
 const AREAS = [["gems","Gems"],["passives","Passives"],["gear","Gear"],["resistances","Resistances"],["mana","Mana"],["spirit","Spirit"]];
 const COST = {respec:["See passives", "Build"], gem:["See gems", "Gems"], gear:["Shop for gear", "Shop"]};
-let state, goals = null, stamp = null, sound = null, prices = null;
+let state, goals = null, stamp = null, sound = null;
 
 function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
 const color = s => s == null ? "var(--line)" : s >= 80 ? "var(--good)" : s >= 50 ? "var(--mid)" : "var(--bad)";
@@ -545,7 +545,7 @@ async function refresh(choose) {
   if (first) { if (s.plan === $("plan").value && s.character === $("character").value) goals = {...s.goals}; else { bringSetup(); drawTidies(); } }
   return followed;
 }
-const DRAFTS = ["item", "text", "name", "search"];
+const DRAFTS = ["item", "text", "name"];
 let lost = false, watching = false, nextWatch;
 async function watch() {
   if (watching) return;
@@ -564,13 +564,6 @@ async function watch() {
 }
 // Browsers slow down tabs in the background, so catch up as soon as this one is looked at again.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && nextWatch) watch(); });
-function drawPrices() {
-  const q = $("search").value.toLowerCase(), ex = prices.rates.exalted;
-  const all = prices.rows.filter(r => r.name.toLowerCase().includes(q)), rows = all.sort((a, b) => b.divine - a.divine).slice(0, 60);
-  $("priceCount").textContent = !all.length ? "No item with that name has a price." : all.length > rows.length ? `The ${rows.length} most valuable of ${all.length.toLocaleString()}. Search to find the others.` : `${all.length} found.`;
-  const n = v => v >= 100 ? Math.round(v).toLocaleString() : Number(v.toPrecision(2)).toString();
-  table($("prices"), ["Item", "Worth in exalted", "Worth in divine", "Change in 7 days"], rows.map(r => [r.name, {text:n(r.divine * ex)}, {text:n(r.divine)}, {text:r.change == null ? "" : (r.change >= .5 ? "+" : "") + Math.round(r.change) + "%"}]));
-}
 // A verdict belongs to the build and character it was made for.
 const forgetItem = () => { $("itemDone").replaceChildren(); $("wear").hidden = true; };
 $("plan").onchange = () => { forgetItem(); drawTidies(); defaultGoals(); run(false, true); };
@@ -669,10 +662,9 @@ $("check").onclick = () => busy($("check"), "Checking", async () => {
   try { drawItem(await api("/api/item", {plan:$("plan").value, character:$("character").value, item:$("item").value})); offerWear(); }
   catch (e) { $("itemDone").textContent = e.message; say(e.message); }
 });
-$("search").oninput = () => prices && drawPrices();
 function searchLink(url, text) { const a = el("a", text, "go"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; }
 let tab, shopStale = true, gemsStale = true, treesStale = true;
-const TABS = ["Overview", "Check item", "Shop", "Gems", "Build", "Trees", "Loot filter", "Prices", "Add build", "Setup", "Credits"];
+const TABS = ["Overview", "Check item", "Shop", "Gems", "Build", "Trees", "Loot filter", "Fellowship", "Add build", "Setup", "Credits"];
 const MANAGE = 8;  // The tabs from here on are for setting up, so they stand apart from the daily ones.
 const slug = name => name.toLowerCase().replaceAll(" ", "-");
 const hashTab = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
@@ -685,7 +677,7 @@ function openTab(name) {
     if (left?.hidden) $("tab-" + slug(tab)).focus({preventScroll:true});
   }
   for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.textContent === tab); b.tabIndex = b.textContent === tab ? 0 : -1; }
-  if (tab === "Prices") loadPrices();
+  if (tab === "Fellowship") loadFellowship();
   if (tab === "Shop" && shopStale) drawShop();
   if (tab === "Gems" && gemsStale) drawGems();
   if (tab === "Trees" && treesStale) drawTrees();
@@ -759,17 +751,9 @@ async function drawGems() {
   $("levels").removeAttribute("aria-busy");
 }
 $("refresh").onclick = () => busy($("refresh"), null, async () => {
-  try { await refresh(); prices = null; if (tab === "Prices") loadPrices(); await run(); say("Checked again."); }
+  try { await refresh(); await run(); say("Checked again."); }
   catch (e) { $("message").replaceChildren(notice("Could not refresh", [e.message], true)); }
 });
-async function loadPrices() {
-  if (prices && Date.now() / 1000 - prices.fetched < 3600) return;  // they change hourly, and this page can stay open all day
-  try {
-    prices = await api("/api/prices");
-    $("priceInfo").textContent = `${prices.league}, from poe.ninja, checked ${new Date(prices.fetched * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}. 1 divine is ${Math.round(prices.rates.exalted)} exalted.`;
-    drawPrices();
-  } catch (e) { $("priceInfo").textContent = e.message; }
-};
 // Tells the server this tab closed, so the next start knows to open a new one.
 addEventListener("pagehide", () => fetch("/api/closed", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", keepalive:true}));
 for (const id of DRAFTS) { $(id).value = sessionStorage.getItem(id) ?? $(id).value; sessionStorage.removeItem(id); }

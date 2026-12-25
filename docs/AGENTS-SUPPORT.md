@@ -1,6 +1,6 @@
 # Which AI agents can use the skill
 
-Checked 2026-12-19 from each vendor's docs. Nothing here was tested by installing it. `OWNER/REPO` stands for the GitHub repo, which does not exist yet.
+Checked 2026-12-19 from each vendor's docs. Nothing here was tested by installing it. `OWNER/REPO` stands for `chesler410/ring-of-exiles`.
 
 ## Short answer
 - One folder with a `SKILL.md` works across agents. The format is an open standard: https://agentskills.io/specification

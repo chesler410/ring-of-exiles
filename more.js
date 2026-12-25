@@ -110,7 +110,7 @@ async function checkUpdate(now) {
 
 async function keep(changes, where) {
   $(where).textContent = "";
-  try { showSetup(await api("/api/setup", changes)); $(where).textContent = "Saved."; prices = null; shopStale = true; }
+  try { showSetup(await api("/api/setup", changes)); $(where).textContent = "Saved."; shopStale = true; }
   catch (e) { $(where).textContent = e.message; }
 }
 
@@ -120,10 +120,11 @@ function showSetup(s) { setupInfo = s; $("budgetUnit").textContent = `Total budg
 function drawSetup(s) {
   const put = (id, value) => { if ($(id) !== document.activeElement) $(id).value = value; };  // leave a box alone while it is being typed in
   const a = s.answers, choose = (select, list, value) => { select.replaceChildren(...list.map(([v, t]) => { const o = el("option", t); o.value = v; return o; })); select.value = value; };
-  choose($("league"), [["", `Current league${s.leagues.length ? `, ${s.leagues[0]}` : ""}`], ...s.leagues.map(x => [x, x])], a.league);
+  $("leagues").replaceChildren(...s.leagues.map(x => { const o = el("option"); o.value = x; return o; }));
+  put("league", a.league); $("league").placeholder = s.leagues[0]; $("priceKey").hidden = $("priceSound").hidden = !s.live_prices;
   choose($("currency"), s.currencies.map(c => [c, c === "any" ? "Any, worth up to my budget" : `Only ${c}`]), a.currency);
   put("about", a.about); $("about").onchange = () => keep({about:$("about").value.trim()}, "setupDone");
-  $("league").onchange = () => keep({league:$("league").value}, "setupDone");
+  $("league").onchange = () => keep({league:$("league").value.trim()}, "setupDone");
   $("currency").onchange = () => keep({currency:$("currency").value}, "setupDone");
   const folders = where => Object.entries(s.places).map(([name, p]) => {
     const box = el("div"), label = el("label", p.what + (p.found ? ". Found." : ". Not found, paste the folder here.")), i = el("input");
@@ -142,7 +143,7 @@ function drawSetup(s) {
   $("soundFrom").onchange = () => keep({sound_from:Number($("soundFrom").value)}, "filterSaved");
   $("stone").onchange = () => keep({waystone_tier:Number($("stone").value)}, "filterSaved");
   $("always").onchange = () => keep({always_show:$("always").value.split(",").map(x => x.trim()).filter(Boolean)}, "filterSaved");
-  $("sounds").replaceChildren(...Object.entries(BANDS).map(([band, text]) => {
+  $("sounds").replaceChildren(...Object.entries(BANDS).filter(([band]) => s.live_prices || band === "upgrade").map(([band, text]) => {
     const row = el("div", null, "row"), label = el("label", text), pick = el("select"), play = el("button", "Play"), own = a.sounds[band];
     const ours = [[`roe_${band}.mp3`, "Ring of Exiles, first"], [`roe_${band}2.mp3`, "Ring of Exiles, second"], ["", "The game's own sound"]];
     choose(pick, ours.some(x => x[0] === own) ? ours : [...ours, [own, `Your file, ${own}`]], own);
@@ -272,6 +273,18 @@ const AGENT_TEXT = "Use the ring-of-exiles skill in this folder to help with my 
 async function copyAgent() {
   try { await navigator.clipboard.writeText(AGENT_TEXT); $("agentDone").textContent = "Copied. Paste it into your agent."; }
   catch { $("agentDone").textContent = "Could not copy. Select the text above instead."; }
+}
+
+async function loadFellowship() {
+  if ($("fellowship").children.length) return;
+  try {
+    $("fellowship").append(...(await api("/api/fellowship")).map(g => {
+      const box = el("section"); box.append(el("h2", g.need));
+      box.append(...g.links.map(x => {
+        const row = el("div", null, "buy"), info = el("div"), go = searchLink(x.url, "Open"); go.setAttribute("aria-label", `Open ${x.name}`);
+        row.style.padding = "8px 0"; info.append(el("b", x.name), el("div", x.what, "dim")); row.append(info, go); return row; }));
+      return box; }));
+  } catch (e) { $("fellowship").replaceChildren(el("p", e.message)); }
 }
 
 async function loadCredits() {

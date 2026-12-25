@@ -6,7 +6,7 @@ sys.path.insert(0, SPECPATH)
 import server
 
 NAME = "Ring of Exiles"
-data = [("index.html", "."), ("*.js", "."), ("credits.json", "."), ("LICENSE", "."), ("icon.png", "."), ("pob", "pob"), ("sounds/*.mp3", "sounds")]
+data = [("index.html", "."), ("*.js", "."), ("credits.json", "."), ("fellowship.json", "."), ("LICENSE", "."), ("icon.png", "."), ("pob", "pob"), ("sounds/*.mp3", "sounds")]
 # Python itself is inside the download, so its licence has to be too.
 base = Path(sys.base_prefix)
 python = [p for p in (base / "LICENSE.txt", base / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "LICENSE.txt") if p.is_file()]

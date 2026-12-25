@@ -1,7 +1,6 @@
 """Ring of Exiles: a local page that compares your PoE2 character with a build plan. Run: python server.py
 
-Listens on this PC only. It reads files the game and Path of Building 2 already save, and fetches public game data
-and prices. It never signs in anywhere, and it only writes to its own cache folder, "Ring of Exiles.filter" and, when asked, "Ring of Exiles.build".
+Listens on this PC only. It reads files the game and Path of Building 2 already save, and fetches public game data. It never signs in anywhere, and it only writes to its own cache folder, "Ring of Exiles.filter" and, when asked, "Ring of Exiles.build".
 Removing a build or filter moves its file into the cache folder, and it can be put back.
 """
 import hashlib
@@ -57,9 +56,9 @@ RELOAD = 3  # exit code that asks for a fresh copy
 PAGE_TIMEOUT = 90  # browsers slow background tabs down to one check a minute
 
 
-VERSION = "0.1.0"  # a release tag has to match this: v0.1.0
+VERSION = "0.2.0"  # a release tag has to match this: v0.2.0
 REPO = "chesler410/ring-of-exiles"
-CONTACT = ""  # the public repo's address, once there is one: poe.ninja and pobb.in ask for a contact
+CONTACT = f"https://github.com/{REPO}"  # pobb.in and poe.ninja ask for one
 AGENT = f"ring-of-exiles/{VERSION}" + (f" (contact: {CONTACT})" if CONTACT else "")
 
 
@@ -94,16 +93,23 @@ def game_data():
     return cached("gamedata-3.json", 3 * 86400, make)
 
 
-def leagues():
-    """League names from poe.ninja, the current softcore one first."""
-    def make():
-        names = [x["name"] for x in json.loads(fetch(NINJA + "economy/leagues"))]
-        return sorted(names, key=lambda x: x.startswith(("HC ", "Hardcore")))
-    return cached("leagues.json", 86400, make)
+# As the trade site spells them, the current one first. Change this when a league starts. Players can type one that is not here.
+LEAGUES = ["Conquerors of Wraeclast", "Standard", "Early Access", "HC Conquerors of Wraeclast", "Hardcore", "HC Early Access"]
+
+
+def current_league():
+    return places.answers()["league"] or LEAGUES[0]
+
+
+def live_prices():
+    """Off, and never in the download: poe.ninja asks that apps do not call it from players' own PCs. The Fellowship tab links there."""
+    return places.answers()["live_prices"] and not packaged.FROZEN
 
 
 def prices():
-    league = places.answers()["league"] or leagues()[0]
+    if not live_prices():
+        raise core.BuildError("Ring of Exiles does not fetch prices. poe.ninja has them: https://poe.ninja/poe2")
+    league = current_league()
 
     def make():
         rows, rates = [], {}
@@ -122,24 +128,13 @@ def prices():
 
 def setup():
     """What setup knows and what is still missing, for the page, the command line and the skill."""
-    try:
-        names = leagues()
-    except (OSError, ValueError, KeyError):  # offline: everything else still works
-        names = []
-    return {"places": places.report(), "answers": places.answers(), "leagues": names, "currencies": places.CURRENCIES,
+    return {"places": places.report(), "answers": places.answers(), "leagues": LEAGUES, "live_prices": live_prices(), "currencies": places.CURRENCIES,
             "wear_slots": worn.SLOTS, "version": VERSION, "packaged": packaged.FROZEN}
 
 
 def save_setup(body):
     """Keep the answers and start using them at once."""
     global GAME, POB, OUT_FILTER
-    if body.get("league"):
-        try:
-            names = leagues()
-        except (OSError, ValueError, KeyError):
-            names = []  # offline: take their word for it
-        if names and body["league"] not in names:
-            raise core.BuildError("There is no league called that. Choices: " + ", ".join(names) + ".")
     places.save(body)
     GAME, POB = places.find("game"), places.find("pob_builds")
     OUT_FILTER = GAME / "Ring of Exiles.filter"
@@ -570,7 +565,7 @@ def make_filter(body):
     base = pick(filter_files(), body.get("filter"))
     try:
         price_list = prices()
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, core.BuildError):
         price_list = None  # the filter still works, and its notes say so
     answers = places.answers()
     options = {k: answers[k] for k in ("sound_from", "waystone_tier", "always_show", "sounds")}
@@ -609,7 +604,7 @@ def compare_item(body):
         slot["verdict"] = item_check.verdict(slot, weights)
     if result["slots"]:
         try:
-            result["similar"] = shop.similar(result["raw"], result["slots"][0]["slot"], prices()["league"], mine["level"],
+            result["similar"] = shop.similar(result["raw"], result["slots"][0]["slot"], current_league(), mine["level"],
                                              currency=places.answers()["currency"])
         except (OSError, core.BuildError):  # the verdict is still useful without a link
             result["similar"] = None
@@ -690,7 +685,7 @@ def first_supports(body):
 
 def shopping(body):
     plan, mine_path, result, _ = compare(body)
-    data, league = game_data(), prices()["league"]
+    data, league = game_data(), current_league()
     try:
         budget = max(0, int(body.get("budget") or 0))
     except (TypeError, ValueError) as error:
@@ -840,7 +835,12 @@ def credits():
     return json.loads((HERE / "credits.json").read_text(encoding="utf-8"))
 
 
-GET = {"/api/state": state, "/api/prices": prices, "/api/setup": setup, "/api/credits": credits}
+def fellowship():
+    """The sites and tools that do the rest, grouped by what a player wants to know."""
+    return json.loads((HERE / "fellowship.json").read_text(encoding="utf-8"))
+
+
+GET = {"/api/state": state, "/api/setup": setup, "/api/credits": credits, "/api/fellowship": fellowship}
 FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javascript"),
          "/more.js": ("more.js", "text/javascript"), "/ask.js": ("ask.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
@@ -1006,9 +1006,10 @@ def main():
     options = sys.argv[1:]
     windowless = sys.executable.lower().endswith("pythonw.exe") or (packaged.FROZEN and os.name == "nt")
     child = [sys.executable] if packaged.FROZEN else [sys.executable, __file__]
-    said = subprocess.PIPE if windowless else None
+    # Without a terminal, printing fails unless it is sent somewhere.
+    out, said = (subprocess.DEVNULL, subprocess.PIPE) if windowless else (None, None)
     try:
-        while (done := subprocess.run([*child, "--serve", *options], stderr=said)).returncode == RELOAD:
+        while (done := subprocess.run([*child, "--serve", *options], stdout=out, stderr=said)).returncode == RELOAD:
             options = ["--no-browser"]
     except KeyboardInterrupt:
         sys.exit(0)

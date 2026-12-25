@@ -1,0 +1,26 @@
+[
+  {"need": "What is it worth?", "links": [
+    {"name": "poe.ninja", "url": "https://poe.ninja/poe2", "what": "Prices for currency, runes, essences and gems, and what other people play."},
+    {"name": "Exiled Exchange 2", "url": "https://kvan7.github.io/Exiled-Exchange-2/", "what": "Checks the price of the item under your mouse, while you play."},
+    {"name": "Official trade site", "url": "https://www.pathofexile.com/trade2", "what": "Where items are bought and sold. The Shop tab here fills in the search for you."}
+  ]},
+  {"need": "What should I play?", "links": [
+    {"name": "Mobalytics", "url": "https://mobalytics.gg/poe-2", "what": "Build guides. Link your game account and the game brings the build to your PC."},
+    {"name": "Maxroll", "url": "https://maxroll.gg/poe2", "what": "Build guides, tier lists and a campaign walkthrough."},
+    {"name": "PoE Vault", "url": "https://www.poe-vault.com/poe2", "what": "Build guides and news."}
+  ]},
+  {"need": "Does my build work?", "links": [
+    {"name": "Path of Building 2", "url": "https://pathofbuilding.community/", "what": "The build planner behind every calculation here."},
+    {"name": "pobb.in", "url": "https://pobb.in/", "what": "Shares a Path of Building build as a short link. Paste one in the Add build tab."},
+    {"name": "Craft of Exile", "url": "https://www.craftofexile.com/?game=poe2", "what": "Works out the chances before you spend currency on crafting."}
+  ]},
+  {"need": "What should drop loudly?", "links": [
+    {"name": "FilterBlade", "url": "https://www.filterblade.xyz/?game=Poe2", "what": "Customise a loot filter and sync it to your game account."},
+    {"name": "NeverSink's filter", "url": "https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2", "what": "The filter most others start from."}
+  ]},
+  {"need": "What does this do?", "links": [
+    {"name": "PoE2DB", "url": "https://poe2db.tw/us/", "what": "Items, uniques, skills, passives and modifiers, looked up by name."},
+    {"name": "PoE2 Wiki", "url": "https://www.poe2wiki.net/", "what": "The community's wiki."},
+    {"name": "Path of Exile 2", "url": "https://pathofexile2.com/", "what": "The game's own site, for news, your builds and your filters."}
+  ]}
+]

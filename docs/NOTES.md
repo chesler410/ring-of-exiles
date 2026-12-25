@@ -31,7 +31,9 @@
 | Build to follow | Plans the game synced (`OnlineBuildPlans`), `.build` files in `BuildPlanner`, or imports |
 | Your character | Path of Building 2 saves, or an imported code or `.xml` |
 | Filters | `.filter` files and the synced online filters |
-| Prices | poe.ninja, refreshed hourly |
+| Leagues | `LEAGUES` in `server.py`, typed in by hand. Change it when a league starts |
+| Links in the Fellowship tab | `fellowship.json` |
+| Prices | None. `setup live_prices=true` turns poe.ninja on for a personal source copy. It asks apps not to call it from players' PCs, so the download refuses |
 | Game data | repoe-fork tables, refreshed every 3 days. The passive tree comes from the installed Path of Building 2 |
 
 ## Behaviour worth knowing

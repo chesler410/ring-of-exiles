@@ -22,9 +22,9 @@
     "url": "https://poe.ninja/poe2",
     "source": null,
     "support": null,
-    "used_for": "Prices for currency, uncut gems, lineage supports, runes and essences, and the list of current leagues.",
-    "relation": "data",
-    "licence": "No licence stated. Its API page allows use of the economy endpoints, with conditions."
+    "used_for": "Recommended for prices, and linked in the Fellowship tab. Nothing is fetched from it.",
+    "relation": "link only",
+    "licence": "No licence stated"
   },
   {
     "name": "NeverSink's filter",

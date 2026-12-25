@@ -90,7 +90,8 @@ class NoWindow(unittest.TestCase):
     def start(self, program, code, said=b""):
         done = server.subprocess.CompletedProcess([], code, stderr=said)
         with mock.patch.object(server.sys, "executable", program), mock.patch.object(server.sys, "argv", ["server.py"]), \
-                mock.patch.object(server.subprocess, "run", return_value=done), mock.patch.object(server, "show_problem") as shown:
+                mock.patch.object(server.subprocess, "run", return_value=done) as self.ran, \
+                mock.patch.object(server, "show_problem") as shown:
             with self.assertRaises(SystemExit) as stopped:
                 server.main()
         self.assertEqual(stopped.exception.code, code)
@@ -99,6 +100,13 @@ class NoWindow(unittest.TestCase):
     def test_a_problem_is_shown_when_there_is_no_terminal(self):
         self.assertEqual(self.start("pythonw.exe", 1, b"Port 8777 is in use\r\n"), ["Port 8777 is in use"])
         self.assertIn("exit code 5", self.start("pythonw.exe", 5)[0])
+
+    def test_printing_has_somewhere_to_go(self):
+        """Without a terminal the server used to stop at its first flushed print, which is the one before a reload."""
+        self.start("pythonw.exe", 0)
+        self.assertEqual(self.ran.call_args.kwargs["stdout"], server.subprocess.DEVNULL)
+        self.start("python.exe", 0)
+        self.assertIsNone(self.ran.call_args.kwargs["stdout"])
 
     def test_a_normal_stop_or_a_terminal_shows_nothing_extra(self):
         self.assertEqual(self.start("pythonw.exe", 0), [])
@@ -239,11 +247,6 @@ class SetupAnswers(unittest.TestCase):
             server.OUT_FILTER.write_text("Show\r\n", encoding="utf-8", newline="")
             self.assertEqual(server.filter_text({})["text"], "Show\n")
 
-    def test_a_league_that_does_not_exist_is_refused(self):
-        with mock.patch.object(server, "leagues", return_value=["Soft", "Standard"]), mock.patch.object(server.places, "save") as save:
-            with self.assertRaises(core.BuildError):
-                server.save_setup({"league": "Nonsense"})
-            save.assert_not_called()
 
 
 class Worn(unittest.TestCase):
@@ -290,7 +293,6 @@ class Worn(unittest.TestCase):
         self.assertEqual(server.character_text(self.path)[0], "<Save/>")
 
 
-LEAGUES = [{"id": x, "name": x} for x in ("Soft", "HC Soft", "Standard", "Hardcore")]
 
 
 class Setup(unittest.TestCase):
@@ -314,8 +316,6 @@ class Setup(unittest.TestCase):
 
     def fake_fetch(self, url, limit=0):
         self.asked.append(url)
-        if url.endswith("economy/leagues"):
-            return json.dumps(LEAGUES)
         return json.dumps({"core": {"rates": {"exalted": 100}}, "items": [], "lines": []})
 
     def test_a_new_folder_is_used_without_a_restart(self):
@@ -325,14 +325,29 @@ class Setup(unittest.TestCase):
         self.assertEqual((server.GAME, server.OUT_FILTER), (game, game / "Ring of Exiles.filter"))
         self.assertTrue(answer["places"]["game"]["found"])
 
-    def test_setup_lists_the_leagues_and_still_works_offline(self):
-        self.assertEqual(server.setup()["leagues"], ["Soft", "Standard", "HC Soft", "Hardcore"])
-        (self.root / "leagues.json").unlink()
-        with mock.patch.object(server, "fetch", side_effect=OSError):
-            self.assertEqual(server.setup()["leagues"], [])
+    def test_poe_ninja_is_not_asked_unless_a_source_copy_turns_it_on(self):
+        self.assertFalse(server.setup()["live_prices"])
+        with self.assertRaises(core.BuildError):
+            server.prices()
+        server.save_setup({"live_prices": True})
+        with mock.patch.object(server.packaged, "FROZEN", True), self.assertRaises(core.BuildError):
+            server.prices()
+        self.assertEqual(self.asked, [])
+
+    def test_a_league_newer_than_this_tool_can_be_typed(self):
+        self.assertEqual(server.current_league(), server.LEAGUES[0])
+        server.save_setup({"league": "Next League"})
+        self.assertEqual(server.current_league(), "Next League")
+
+    def test_every_link_in_the_fellowship_is_complete(self):
+        links = [x for group in server.fellowship() for x in group["links"]]
+        self.assertGreater(len(links), 9)
+        for link in links:
+            self.assertTrue(link["name"] and link["what"] and link["url"].startswith("https://"), link)
 
     def test_prices_follow_the_chosen_league(self):
-        self.assertEqual(server.prices()["league"], "Soft")
+        server.save_setup({"live_prices": True})
+        self.assertEqual(server.prices()["league"], server.LEAGUES[0])
         server.save_setup({"league": "Hardcore"})
         self.assertEqual(server.prices()["league"], "Hardcore")
         self.assertIn("league=Hardcore", self.asked[-1])
@@ -349,7 +364,7 @@ class Setup(unittest.TestCase):
         base.write_text("Show", encoding="utf-8")
         build = mock.Mock(return_value=("Show", {"classes": [], "notes": []}))
         with mock.patch.multiple(server, compare=mock.Mock(return_value=({}, None, {}, {})), read_character=mock.Mock(),
-                                 game_data=mock.Mock(), prices=mock.Mock(side_effect=OSError), GAME=self.root,
+                                 game_data=mock.Mock(), prices=mock.Mock(side_effect=core.BuildError), GAME=self.root,
                                  OUT_FILTER=self.root / "out.filter"), mock.patch.object(server.loot, "build_filter", build):
             self.assertEqual(server.make_filter({"filter": server.file_id(base)})["classes"], [])
         self.assertEqual((self.root / "out.filter").read_text(encoding="utf-8"), "Show")

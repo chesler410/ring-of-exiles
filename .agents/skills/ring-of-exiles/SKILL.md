@@ -49,12 +49,12 @@ Otherwise ask **one question at a time**. Offer your best guess as the answer wh
    - No build to follow: they can subscribe to one on Mobalytics, Maxroll or PoE Vault with the game linked, and the game then syncs it to the
      PC. Or they give a pobb.in link: `import --role plan --link <link>`. They can also go on without one.
    - No character: in Path of Building 2, import the character and save it.
-   - Neither: that is fine. `prices` and `atlas` work now, and so does talking it through. `check`, `tree`, `shop` and `filter` need a build
+   - Neither: that is fine. `links` and `atlas` work now, and so does talking it through. `check`, `tree`, `shop` and `filter` need a build
      and a character. Say so once, help them choose a build if they want one, and go to step 6.
 5. **Did it understand the build?** Say what `assess` found in one sentence: class, main skill, how it deals damage, how it stays alive. Compare
    it with their own words. If they differ, trust the player and find out why. Anything marked `low` or `none` under `confidence` is a guess,
    so call it one. Then ask its open `questions`, one at a time, and keep each with `answer <id> "<option>"`. Use the options exactly as given.
-6. **League and money.** Empty `league` means the current one, the first under `leagues`. Change them with
+6. **League and money.** Empty `league` means the first under `leagues`. A newer one can be typed as the trade site spells it. Change them with
    `setup league="<name>" currency=exalted`. Currency is `exalted`, `divine`, `chaos` or `any`. Trade searches then only find items priced
    that way.
 
@@ -67,6 +67,7 @@ Finish with one thing to do next, not a list of everything. Do not repeat the in
 | What to fix next | `check`, then lead with the first of `gaps` |
 | Is this item better? | They copy the item in game with Ctrl + C. Save the text to a file and run `item <file>` |
 | "I put it on" | `wear "<slot>" <file>` with the same item text. It counts until their next save. `wear "<slot>" --off` undoes it |
+| What something is worth | `links`, then give the one that fits. The tool has no prices itself |
 | What to shop for | `shop --budget <amount>`, then give the links, weakest slot first. The budget is the total, split across the slots |
 | Which gems to level or swap | `gems` |
 | What a skill or support does, what gives something, what fits | `ask "ready stance"`, `ask "supports for cyclone"`. Add `--character` for what they can use now. Say how new `data` is. The kind `none` means the data has no answer, so do not fill in your own |

@@ -3,18 +3,18 @@
 Checked 2026-12-19 from each project's own repo or page. Not legal advice. Items marked **Owner** need your own read or a decision.
 Credits shown to users live in `credits.json`.
 
-## Fix before going public
+## Before going public, settled 2026-12-25
 
-1. **Owner: poe.ninja asks desktop apps not to call it from user machines.** We do exactly that. Options are under poe.ninja below.
-2. **Show the GGG notice** on the page and in the README. The wording is under Grinding Gear Games below.
-3. **Send a proper User-Agent.** `fetch` in `server.py` sends `Mozilla/5.0 (compatible; ring-of-exiles)`. poe.ninja and pobb.in both ask for
+1. **Done.** poe.ninja asks desktop apps not to call it from user machines, so the tool links to it. Only a personal source copy can turn `live_prices` on.
+2. **Done. Show the GGG notice** on the page and in the README, with a warning to use the tool at your own risk. The wording is under Grinding Gear Games below.
+3. **Done. Send a proper User-Agent** with the version and the repo link. poe.ninja and pobb.in both ask for
    the app name and a contact. Suggested: `ring-of-exiles/<version> (contact: <public repo URL>)`. **Owner** picks the contact. A repo link avoids an email.
-4. **Stop using `data/index-state`** for league names. It is not a documented poe.ninja endpoint. `/poe2/api/economy/leagues` is, and it returned
+4. **Done, league names are typed in by hand. Stop using `data/index-state`** for them. It is not a documented poe.ninja endpoint. `/poe2/api/economy/leagues` is, and it returned
    the same six league names when checked.
 5. **Project licence: done.** MIT, in `LICENSE`. The README says that game data and names are not covered.
 6. **Do not commit `cache/`.** It holds GGG game data and other people's builds. `.gitignore` covers it already.
 7. **Keep NeverSink's name and links** in the filters we write (see below).
-8. **Owner: read GGG's Terms section 7** for yourself, with the "unclear" list below.
+8. **Owner accepted the risk on 2026-12-25. GGG's Terms section 7,** with the "unclear" list below.
 
 ## What we ship, fetch or build on
 
@@ -24,10 +24,10 @@ Credits shown to users live in `credits.json`.
 | LuaJIT | MIT | Runs from the user's Path of Building install, not shipped | Same, but only if we shipped it | Nothing owed now |
 | repoe-fork code | MIT | Not used, only its data | Nothing | Yes |
 | repoe-fork data | Owned by GGG | Downloaded to the user's PC | Follow GGG's terms | Unclear, see below |
-| poe.ninja | None stated | Prices and leagues | Usage rules, see below | Partly |
+| poe.ninja | None stated | Linked to. Off by default in a source copy | Usage rules, see below | Yes |
 | NeverSink's filter | MIT | Modified copy on the user's own disk | Keep the notice in copies that are shared | Yes for personal use |
 | FilterBlade | None found | Reads the synced filter file | Nothing found | Unverified |
-| pobb.in | AGPL-3.0 for its code | One `/raw` download per pasted link | User-Agent with contact | Not yet |
+| pobb.in | AGPL-3.0 for its code | One `/raw` download per pasted link | User-Agent with contact | Yes |
 
 ### Path of Building 2
 - Both files match v0.26.0 exactly, and so does `pob/LICENSE.md` (compared, ignoring line endings).

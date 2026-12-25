@@ -5,6 +5,9 @@ for any class and any build.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
+> **Use it at your own risk.** Grinding Gear Games has not reviewed or approved this tool. Its rules warn that using programs that interact with the game or its files can cost you your account. Ring of Exiles never touches the running game. It reads the builds, filters and settings the game keeps in your Documents folder, and writes only its own filter and build file there, when you ask.
+> See [the rules as we read them](docs/LICENCES.md#grinding-gear-games).
+
 ## What it does
 
 - **Finds out what you are building.** Class, main skill, how it deals damage, how it stays alive. It asks when it is not sure.
@@ -16,7 +19,8 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
   slot. How it looks in game has not been checked yet. It can also turn a Path of Building code into a game file as it is, and it keeps your own
   notes from one export to the next.
 - **Shop:** trade site searches for your weakest slots, in the currency you choose.
-- **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
+- **Loot filter:** adds possible upgrades, map items and its own sounds to a copy of your filter.
+- **Fellowship:** no single tool does it all, so this one links to those that do the rest better: prices, guides, filters, crafting and lookups.
 
 ## Download
 
@@ -72,7 +76,7 @@ The company behind your agent sees what the agent reads, which can include your 
 - **It is as fresh as your last save in Path of Building 2.** Grinding Gear Games is not accepting new apps right now, so a tool like this
   cannot read your character live. [What else was looked at](docs/LIVE-STATS.md).
 - **A filter cannot read an unidentified item.** It marks what could be good. Identify it, then check it.
-- **There are no prices for single rare items.** Use Exiled Exchange 2 for those.
+- **It has no prices.** The Fellowship tab links to poe.ninja for currency and Exiled Exchange 2 for single items.
 - **Scores are judgement calls.** Gear is compared with the build's ideal items, so a low gear score is normal while leveling.
 - **It never buys, trades, signs in or asks for a password.**
 
@@ -85,7 +89,7 @@ Your builds, settings and answers stay on your PC. Do not share that folder:
 - **With Python:** `cache` in the source folder
 
 Once a day it asks GitHub for the newest version number. The tool downloads public game tables,
-league names and prices, and opens a pobb.in link if you paste one. It sends no character data. Its trade links contain the stats to search
+and opens a pobb.in link if you paste one. It sends no character data. Its trade links contain the stats to search
 for, and go out only when you click them.
 
 It writes into the game's folder only when you make a filter or press **Save to the game's folder**: `Ring of Exiles.filter` with the sound files it
