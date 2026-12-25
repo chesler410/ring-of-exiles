@@ -14,9 +14,10 @@ from collections import Counter
 from pathlib import Path
 
 import core
+import packaged
 import item_check
 
-CACHE = Path(__file__).parent / "cache" / "gem-lookup.json"
+CACHE = packaged.data_folder() / "gem-lookup.json"
 LOCK = threading.Lock()
 KEPT = {}  # the data in memory, with the state of the files it came from
 NOTHING = "Nothing in the gem data matches that. It covers skills and supports, not passives, items or monsters."

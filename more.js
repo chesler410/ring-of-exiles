@@ -100,6 +100,14 @@ async function loadSetup() {
   try { showSetup(await api("/api/setup")); } catch (e) { $("setupDone").textContent = e.message; }
 }
 
+async function checkUpdate(now) {
+  try {
+    const u = await api("/api/update", {now:!!now});
+    if (now) $("updateDone").textContent = u.failed ? "Could not find out. Try again later." : u.newer ? `Version ${u.newest} is out.` : "You have the newest version.";
+    $("update").replaceChildren(...(u.newer ? [notice(`Version ${u.newest} is out`, [`You have ${u.version}. Download the new one and open it. Your builds and settings stay.`], false, searchLink(u.url, "Get the new version"))] : []));
+  } catch (e) { if (now) $("updateDone").textContent = e.message; }
+}
+
 async function keep(changes, where) {
   $(where).textContent = "";
   try { showSetup(await api("/api/setup", changes)); $(where).textContent = "Saved."; prices = null; shopStale = true; }
@@ -125,6 +133,8 @@ function drawSetup(s) {
     label.append(i); box.append(label, el("p", p.hint, "dim small")); return box;
   });
   $("folders").replaceChildren(...folders("setupDone"));
+  $("version").textContent = `You have version ${s.version}. The check sends nothing about you or your builds. GitHub sees your IP address, as any website does.`;
+  $("updateCheck").checked = a.update_check; $("agentSource").hidden = !s.packaged;
   $("where").hidden = a.folders_checked;
   $("whereFolders").replaceChildren(...(a.folders_checked ? [] : folders("whereSaid")));
   $("whereDone").onclick = () => keep({folders_checked:true}, "setupDone");

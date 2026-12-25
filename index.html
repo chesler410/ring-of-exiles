@@ -163,6 +163,7 @@
     <div class="grow"><label for="character">Your character</label><select id="character"></select></div>
   </section>
   <p id="say" class="sr" role="status"></p>
+  <div id="update" role="status"></div>
   <section id="answer" aria-label="Answer" hidden></section>
   <div id="message" role="status"><p class="dim">Reading your build and your character.</p></div>
 
@@ -319,9 +320,17 @@
       <p class="dim small">Found by itself where it can. Answers stay on this PC.</p>
       <div id="folders" style="display:grid;gap:12px"></div>
       <p id="setupDone" role="status"></p>
+      <h2 style="margin-top:20px">Updates</h2>
+      <p id="version" class="dim small"></p>
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input id="updateCheck" type="checkbox" style="width:auto">Check GitHub once a day for a new version</label>
+      <button id="updateNow">Check now</button> <span id="updateDone" role="status"></span>
+      <h2 style="margin-top:20px">Stop Ring of Exiles</h2>
+      <p class="dim small">It keeps running in the background after you close this page. Stop it here when you are done.</p>
+      <button id="stop">Stop</button> <span id="stopDone" role="status"></span>
     </section>
     <section><h2>Connect your AI agent, if you want one</h2>
       <p>Everything here works without one. An agent adds conversation: it can ask what you are after, explain a suggestion, and work through upgrades with you, using this same tool on this PC.</p>
+      <p id="agentSource" hidden>An agent needs Python and the source code, which is a separate download on GitHub. It finds what you set up here by itself.</p>
       <p>Open your agent in the Ring of Exiles folder and say:</p>
       <p><b id="agentText"></b></p>
       <button id="agentCopy">Copy</button> <span id="agentDone" role="status"></span>
@@ -349,7 +358,7 @@ const show = s => s == null ? "no data" : s + "%";
 
 async function api(path, body) {
   const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {})
-    .catch(() => { throw new Error("Ring of Exiles is not answering. Check that its window is still open, or start it again."); });
+    .catch(() => { throw new Error("Ring of Exiles is not answering. Start it again, and this page reconnects by itself."); });
   const out = await r.json();
   if (out.error === "Bad request") throw new Error("The running copy of Ring of Exiles is older than this page. Double-click Ring of Exiles.cmd to replace it, then press Refresh.");
   if (!r.ok) throw new Error(out.error);
@@ -571,6 +580,15 @@ $("sound").onclick = () => {
   sound = sound ? (sound.close(), null) : new AudioContext();
   $("sound").textContent = sound ? "Turn ding off" : "Turn ding on"; $("sound").setAttribute("aria-pressed", !!sound); ding();
 };
+$("updateCheck").onchange = () => keep({update_check:$("updateCheck").checked}, "updateDone");
+$("updateNow").onclick = () => busy($("updateNow"), "Checking", () => checkUpdate(true));
+$("stop").onclick = async () => {
+  $("stopDone").textContent = "";
+  try {
+    await api("/api/quit", {}); lost = true; $("stopDone").textContent = "Stopped. You can close this page.";
+    $("message").replaceChildren(notice("Ring of Exiles is stopped", ["You can close this page. If you start it again, this page reconnects by itself."]));
+  } catch (e) { $("stopDone").textContent = e.message; }
+};
 $("makeBuild").onclick = () => busy($("makeBuild"), "Making", () => gameBuild());
 $("ownNotes").onchange = async () => { const f = $("ownNotes").files[0]; if (f) await ownNotes({text:await f.text()}); $("ownNotes").value = ""; };
 $("dropNotes").onclick = () => ownNotes({clear:true});
@@ -756,6 +774,7 @@ async function loadPrices() {
 addEventListener("pagehide", () => fetch("/api/closed", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}", keepalive:true}));
 for (const id of DRAFTS) { $(id).value = sessionStorage.getItem(id) ?? $(id).value; sessionStorage.removeItem(id); }
 openTab(hashTab());
+checkUpdate();
 refresh().then(() => run()).catch(e => $("message").replaceChildren(notice("Could not start", [e.message], true))).finally(() => { nextWatch = setTimeout(watch, 8000); });
 </script>
 <script src="/ask.js"></script>

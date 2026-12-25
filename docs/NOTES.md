@@ -18,6 +18,8 @@
 | `item_check.py`, `gems.py`, `worn.py`, `pob/` | Run Path of Building 2's own calculator without a window |
 | `lookup.py`, `pob/lookup.lua` | Answers questions about skills and supports from the game data |
 | `suggest.py`, `pob/supports.lua` | Which supports to put in a character's skills now, for any build |
+| `packaged.py` | What differs in the download: where data is kept, and running Path of Building without a separate Python |
+| `package.py`, `ring-of-exiles.spec`, `icon.png` | Build the download, check that it starts, and zip it |
 | `index.html`, `more.js`, `ask.js` | The page. `ask.js` is the Ask box and its answers |
 | `make_sounds.py`, `sounds/` | The drop sounds, made from scratch by code |
 | `.claude/skills`, `.agents/skills` | The same skill twice, because agents look in different places. A test keeps them equal |
@@ -35,6 +37,11 @@
 ## Behaviour worth knowing
 
 - The server restarts when its code changes, and open pages reload. Starting it again replaces the running copy.
+- `Ring of Exiles.cmd` uses `pythonw`, so no terminal stays open. A failed start shows a message box. Run `python server.py` to see the output.
+- **Data folder:** `cache/` below means the data folder. In the download it is outside the program (`packaged.own_folder`), because each version is a
+  new folder. A source copy without `cache/` uses the download's data if there is any. `ROE_DATA` and `ROE_PORT` move the data and the port, for tests.
+- **Update check:** once a day, only a notice with a link. The tool never replaces its own code, so a stolen GitHub account cannot push code to
+  every PC without people choosing to download it.
 - The page rechecks every 8 seconds. `cache/` can be deleted, but that also deletes imported and removed builds, removed filters, answers and atlas ticks.
 - **Atlas changes** go to the server one at a time (`{"change": {"take": [id]}}`, or `drop`, `aim`, `unaim`), and whole lists from the page are
   refused, because a tab that was open for hours used to wipe newer ticks. `roe.py atlas --taken` still replaces the whole list. Taking a far
@@ -66,6 +73,15 @@
 - **Item checks** do not cover charms and jewels. Empty sockets count as empty.
 - `pob/HeadlessWrapper.lua` and `_SimpleGraphic.def.lua` come from Path of Building 2 v0.26.0 (see `pob/LICENSE.md`). If an update breaks the
   calculator, fetch both again from the matching release.
+
+## Making a release
+
+1. Raise `VERSION` in `server.py`, commit and push.
+2. `git tag v0.2.0` with the same number, then `git push origin v0.2.0`. `release.yml` tests, builds and checks all three downloads and makes a draft.
+3. Look at the draft on GitHub and publish it. The README links and the update check follow the newest published release.
+
+To build only for this PC: `pip install pyinstaller pillow`, then `python package.py`. The downloads are not signed, so Windows and Mac warn about them.
+The update check and the links need the repo to be public.
 
 ## Filter rules
 

@@ -18,29 +18,47 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 - **Shop:** trade site searches for your weakest slots, in the currency you choose.
 - **Loot filter:** adds current prices, possible upgrades and its own sounds to a copy of your filter.
 
+## Download
+
+| Your PC | Download | Then |
+|---|---|---|
+| **Windows** | [Ring-of-Exiles-Windows.zip](https://github.com/chesler410/ring-of-exiles/releases/latest/download/Ring-of-Exiles-Windows.zip) | Extract all of it, open **Ring of Exiles.exe** |
+| **Mac**, M1 or later | [Ring-of-Exiles-Mac.zip](https://github.com/chesler410/ring-of-exiles/releases/latest/download/Ring-of-Exiles-Mac.zip) | Open the zip, then **Ring of Exiles** |
+| **Linux**, 64-bit Intel or AMD | [Ring-of-Exiles-Linux.zip](https://github.com/chesler410/ring-of-exiles/releases/latest/download/Ring-of-Exiles-Linux.zip) | Extract all of it, open **Ring of Exiles** in the folder |
+
+There is nothing to install. [Path of Building 2](https://pathofbuilding.community/) is needed for your character, item checks and gem tests.
+
+**Your PC may warn you the first time,** because the download is not signed. Only continue if you got it from this page.
+- **Windows:** choose **More info**, then **Run anyway**.
+- **Mac:** close the warning, open **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
+
+Windows is the only system it was really used on. The Mac and Linux downloads were only started and checked by a build machine, and item checks
+there also need LuaJIT. See [Mac and Linux](docs/PLATFORMS.md).
+
 ## Start
 
-You need:
-- Windows. It is the only system this was tested on. See [Mac and Linux](docs/PLATFORMS.md).
-- [Python](https://www.python.org/downloads/). It was tested on 3.14. There is nothing else to install for Python.
-- [Path of Building 2](https://pathofbuilding.community/), for your character, item checks and gem tests.
-
-Then:
-1. Download this folder and open **Ring of Exiles.cmd**. On Mac and Linux, run `sh ring-of-exiles.sh`. The page opens at
-   http://127.0.0.1:8777.
+1. Open the program. It has no window of its own: the page opens in your browser at http://127.0.0.1:8777.
 2. It asks where your game files are. Windows, Linux and Mac keep them in different places, so check its guesses.
 3. In Path of Building 2, import your character and save it.
 4. Follow a build on Mobalytics, Maxroll or PoE Vault with your game account linked, and the game brings it to your PC. Or paste a
    pobb.in link in the **Add build** tab.
 
-You can change the folders later in the **Setup** tab. Close the terminal window to stop the tool.
+You can change the folders later in the **Setup** tab. The tool keeps running after you close the page: press **Stop** in the Setup tab to stop it.
+
+**Updates:** the page tells you when a new version is out. Download it and open it instead of the old one. Your builds and settings stay. You can turn
+the check off in the Setup tab.
+
+**With Python instead:** get the source, then open **Ring of Exiles.cmd** on Windows or run `sh ring-of-exiles.sh` on Mac and Linux. It was tested
+on Python 3.14, and there is nothing else to install.
 
 ## Connect your preferred AI agent, if you want
 
 Everything above works without one. An agent adds the conversation: it asks what you are after, explains the advice, and works through
 upgrades with you.
 
-Open your agent in this folder and type `/ring-of-exiles`, or say:
+An agent needs the source and [Python](https://www.python.org/downloads/), not only the download. It finds what you set up in the download by itself.
+
+Open your agent in the source folder and type `/ring-of-exiles`, or say:
 
 > Use the ring-of-exiles skill in this folder to help with my Path of Exile 2 build. Start by finding out what I am building.
 
@@ -60,7 +78,13 @@ The company behind your agent sees what the agent reads, which can include your 
 
 ## Your data
 
-Your builds, settings and answers stay in the `cache` folder on your PC. Do not share that folder. The tool downloads public game tables,
+Your builds, settings and answers stay on your PC. Do not share that folder:
+- **Windows:** `%LOCALAPPDATA%\Ring of Exiles`
+- **Mac:** `~/Library/Application Support/Ring of Exiles`
+- **Linux:** `~/.local/share/ring-of-exiles`
+- **With Python:** `cache` in the source folder
+
+Once a day it asks GitHub for the newest version number. The tool downloads public game tables,
 league names and prices, and opens a pobb.in link if you paste one. It sends no character data. Its trade links contain the stats to search
 for, and go out only when you click them.
 
@@ -85,4 +109,4 @@ Path of Building files in `pob` keep [their own MIT notice](pob/LICENSE.md).
 ## For developers
 
 Python standard library only, one page, no build step. `python -m unittest` runs the tests, and they need no game files.
-Read [docs/NOTES.md](docs/NOTES.md) first.
+Read [docs/NOTES.md](docs/NOTES.md) first. It also says how to make a release.

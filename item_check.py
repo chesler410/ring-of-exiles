@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import core
+import packaged
 import places
 
 HOME = Path(__file__).parent / "pob"
@@ -29,6 +30,8 @@ def check_item(build_text, item_text):
 
 def command(script):
     """How to run a script from pob/. Windows uses Path of Building's own LuaJIT. Other systems need their own, untested so far."""
+    if WINDOWS and packaged.FROZEN:
+        return [sys.executable, packaged.HOST_FLAG, str(HOME / "host.py"), str(INSTALL), str(HOME / script)]
     if WINDOWS:
         return [sys.executable, "-I", str(HOME / "host.py"), str(INSTALL), str(HOME / script)]
     lua = os.environ.get("ROE_LUAJIT") or shutil.which("luajit")

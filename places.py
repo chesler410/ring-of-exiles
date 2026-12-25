@@ -1,6 +1,6 @@
 """Where things are on this PC, and the few answers setup needs. Looks first, and only asks for what it cannot find.
 
-Answers are kept in cache/setup.json, which never goes into the repo.
+Answers are kept in setup.json in the data folder, which never goes into the repo.
 """
 import json
 import os
@@ -9,8 +9,9 @@ import sys
 from pathlib import Path
 
 import core
+import packaged
 
-SETUP = Path(__file__).parent / "cache" / "setup.json"
+SETUP = packaged.data_folder() / "setup.json"
 FOLDERS = {
     "game": "The game's own folder, with filters and synced builds",
     "pob_builds": "Path of Building 2 saves",
@@ -29,7 +30,7 @@ HINTS = {  # where each system usually keeps them. Only Windows was seen on a re
               "pob_builds": "Inside your Wine folder or Rusty Path of Building's folder. It ends in Path of Building (PoE2), Builds.",
               "pob_install": "The folder with Path of Building's own files, such as Launch.lua."},
 }
-DEFAULTS = {"about": "", "folders_checked": False, "league": "", "currency": "exalted", "sound_from": 5, "waystone_tier": 1, "always_show": [],
+DEFAULTS = {"about": "", "folders_checked": False, "league": "", "currency": "exalted", "sound_from": 5, "waystone_tier": 1, "always_show": [], "update_check": True,
             "sounds": {"jackpot": "roe_jackpot.mp3", "great": "roe_great.mp3", "good": "roe_good.mp3", "upgrade": "roe_upgrade.mp3"}}
 STEAM_ID = "2694490"  # Path of Exile 2 on Steam, which names its Proton folder on Linux
 
@@ -126,8 +127,8 @@ def save(changes):
             raise core.BuildError("That does not look like a league name.")
         if name == "about" and not (isinstance(value, str) and len(value) <= 1000):
             raise core.BuildError("Keep what you say about your build under 1000 letters.")
-        if name == "folders_checked" and not isinstance(value, bool):
-            raise core.BuildError("folders_checked has to be true or false.")
+        if name in ("folders_checked", "update_check") and not isinstance(value, bool):
+            raise core.BuildError(f"{name} has to be true or false.")
         if name == "sound_from":
             whole("The price that plays a sound", value, 1, 100000)
         if name == "waystone_tier":

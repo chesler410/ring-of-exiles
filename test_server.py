@@ -85,6 +85,26 @@ class Restart(unittest.TestCase):
         other.shutdown()
 
 
+class NoWindow(unittest.TestCase):
+    """Ring of Exiles.cmd starts it with pythonw, which has nowhere to print."""
+    def start(self, program, code, said=b""):
+        done = server.subprocess.CompletedProcess([], code, stderr=said)
+        with mock.patch.object(server.sys, "executable", program), mock.patch.object(server.sys, "argv", ["server.py"]), \
+                mock.patch.object(server.subprocess, "run", return_value=done), mock.patch.object(server, "show_problem") as shown:
+            with self.assertRaises(SystemExit) as stopped:
+                server.main()
+        self.assertEqual(stopped.exception.code, code)
+        return [call.args[0] for call in shown.call_args_list]
+
+    def test_a_problem_is_shown_when_there_is_no_terminal(self):
+        self.assertEqual(self.start("pythonw.exe", 1, b"Port 8777 is in use\r\n"), ["Port 8777 is in use"])
+        self.assertIn("exit code 5", self.start("pythonw.exe", 5)[0])
+
+    def test_a_normal_stop_or_a_terminal_shows_nothing_extra(self):
+        self.assertEqual(self.start("pythonw.exe", 0), [])
+        self.assertEqual(self.start("python.exe", 1), [])
+
+
 class Lists(unittest.TestCase):
     def test_a_list_drops_old_copies_and_hidden_entries(self):
         entries = [{"id": "import", "name": "Lich", "modified": 9, "where": "imported"},

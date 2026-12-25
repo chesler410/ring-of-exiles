@@ -30,6 +30,7 @@ import lookup
 import loot
 import masters
 import notes as own
+import packaged
 import places
 import shop
 import suggest
@@ -37,13 +38,13 @@ import trees
 import worn
 
 HERE = Path(__file__).parent
-CACHE = HERE / "cache"
+CACHE = packaged.data_folder()
 IMPORTS = CACHE / "imports"
 SOUNDS = HERE / "sounds"
 GAME = places.find("game")
 POB = places.find("pob_builds")
 OUT_FILTER = GAME / "Ring of Exiles.filter"
-PORT = 8777
+PORT = int(os.environ.get("ROE_PORT") or 8777)
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TABLES = "https://repoe-fork.github.io/poe2/"
 NINJA = "https://poe.ninja/poe2/api/"
@@ -56,7 +57,8 @@ RELOAD = 3  # exit code that asks for a fresh copy
 PAGE_TIMEOUT = 90  # browsers slow background tabs down to one check a minute
 
 
-VERSION = "0.1"
+VERSION = "0.1.0"  # a release tag has to match this: v0.1.0
+REPO = "chesler410/ring-of-exiles"
 CONTACT = ""  # the public repo's address, once there is one: poe.ninja and pobb.in ask for a contact
 AGENT = f"ring-of-exiles/{VERSION}" + (f" (contact: {CONTACT})" if CONTACT else "")
 
@@ -125,7 +127,7 @@ def setup():
     except (OSError, ValueError, KeyError):  # offline: everything else still works
         names = []
     return {"places": places.report(), "answers": places.answers(), "leagues": names, "currencies": places.CURRENCIES,
-            "wear_slots": worn.SLOTS}
+            "wear_slots": worn.SLOTS, "version": VERSION, "packaged": packaged.FROZEN}
 
 
 def save_setup(body):
@@ -145,6 +147,24 @@ def save_setup(body):
     for kept in (shop.stat_ids, assess.installed):
         kept.cache_clear()
     return setup()
+
+
+def update(body):
+    """Whether GitHub has a newer version. Asks at most once a day, unless the player presses the button. Only the version number is
+    read, and the link is our own, so a tampered reply cannot send anyone elsewhere. Nothing is downloaded or installed."""
+    kept = load_json("update.json", {})
+    if body.get("now") or (places.answers()["update_check"] and time.time() - kept.get("checked", 0) > 86400):
+        try:
+            tag = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/latest", 1_000_000))["tag_name"]
+            newest = tag[1:] if re.fullmatch(r"v\d{1,4}\.\d{1,4}\.\d{1,4}", tag) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            newest = None
+        kept = {"checked": time.time(), "newest": newest or kept.get("newest"), "failed": not newest}
+        save_json("update.json", kept)
+    newest, failed = kept.get("newest"), kept.get("failed", False)
+    number = lambda text: tuple(map(int, text.split(".")))
+    newer = bool(newest and not failed and number(newest) > number(VERSION))
+    return {"version": VERSION, "newest": newest, "newer": newer, "failed": failed, "url": f"https://github.com/{REPO}/releases/latest"}
 
 
 def file_id(path):
@@ -825,7 +845,7 @@ FILES = {"/": ("index.html", "text/html"), "/trees.js": ("trees.js", "text/javas
          "/more.js": ("more.js", "text/javascript"), "/ask.js": ("ask.js", "text/javascript"),
          **{f"/sounds/{p.name}": (f"sounds/{p.name}", "audio/mpeg") for p in SOUNDS.glob("*.mp3")}}
 POST = {"/api/game-build": game_build, "/api/notes": keep_notes, "/api/analyze": analyze, "/api/import": import_build, "/api/filter": make_filter, "/api/filter-text": filter_text,
-        "/api/item": compare_item, "/api/closed": page_closed, "/api/shop": shopping, "/api/gems": gem_report, "/api/ask": ask, "/api/supports": first_supports,
+        "/api/item": compare_item, "/api/closed": page_closed, "/api/update": update, "/api/shop": shopping, "/api/gems": gem_report, "/api/ask": ask, "/api/supports": first_supports,
         "/api/hide": hide, "/api/remove": remove, "/api/setup": save_setup, "/api/assess": assessment, "/api/answer": answer,
         "/api/wear": wear, "/api/tree": tree, "/api/atlas": atlas_page, "/api/masters": atlas_masters}
 
@@ -975,16 +995,29 @@ def serve():
         sys.exit(RELOAD)
 
 
+def show_problem(text):
+    """A Windows message box, for when there is no terminal to print to."""
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, "Ring of Exiles", 0x10)  # 0x10: error icon
+
+
 def main():
     """Run the server as a child, and start it again whenever its code has changed."""
     options = sys.argv[1:]
+    windowless = sys.executable.lower().endswith("pythonw.exe") or (packaged.FROZEN and os.name == "nt")
+    child = [sys.executable] if packaged.FROZEN else [sys.executable, __file__]
+    said = subprocess.PIPE if windowless else None
     try:
-        while (code := subprocess.call([sys.executable, __file__, "--serve", *options])) == RELOAD:
+        while (done := subprocess.run([*child, "--serve", *options], stderr=said)).returncode == RELOAD:
             options = ["--no-browser"]
     except KeyboardInterrupt:
-        code = 0
-    sys.exit(code)
+        sys.exit(0)
+    if windowless and done.returncode:
+        show_problem(done.stderr.decode(errors="replace").strip()[-1500:]
+                     or f"Ring of Exiles stopped unexpectedly, exit code {done.returncode}.")
+    sys.exit(done.returncode)
 
 
 if __name__ == "__main__":
+    packaged.prepare()
     serve() if "--serve" in sys.argv else main()

@@ -10,3 +10,5 @@ __pycache__/
 *.pyc
 # The originals. make_sounds.py makes them again
 sounds/*.wav
+build/
+dist/
