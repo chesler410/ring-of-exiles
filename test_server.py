@@ -12,13 +12,16 @@ import core
 import server
 from test_core import DATA, PLAN, POB
 
-with socket.create_server(("127.0.0.1", 0)) as free:  # any free port, so two test runs do not meet
-    PORT = free.getsockname()[1]
+PORT = None  # each test in Restart picks its own
 REAL_FETCH = server.fetch
 
 
 class Restart(unittest.TestCase):
     def setUp(self):
+        global PORT
+        # Picked just before it is used: one picked when the tests start can be taken by a download in the meantime.
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            PORT = free.getsockname()[1]
         hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
         for name, value in (("PORT", PORT), ("HOSTS", hosts)):
             patch = mock.patch.object(server, name, value)

@@ -56,7 +56,7 @@ RELOAD = 3  # exit code that asks for a fresh copy
 PAGE_TIMEOUT = 90  # browsers slow background tabs down to one check a minute
 
 
-VERSION = "0.2.0"  # a release tag has to match this: v0.2.0
+VERSION = "0.2.1"  # a release tag has to match this: v0.2.1
 REPO = "chesler410/ring-of-exiles"
 CONTACT = f"https://github.com/{REPO}"  # pobb.in and poe.ninja ask for one
 AGENT = f"ring-of-exiles/{VERSION}" + (f" (contact: {CONTACT})" if CONTACT else "")
