@@ -12,7 +12,8 @@ base = Path(sys.base_prefix)
 python = [p for p in (base / "LICENSE.txt", base / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "LICENSE.txt") if p.is_file()]
 if not python:
     raise SystemExit("Python's licence file was not found, and the download needs it.")
-data.append((str(python[0]), "python"))
+# Not "python": the Mac build has a file called Python in the same place, and its disk ignores upper and lower case.
+data.append((str(python[0]), "python-licence"))
 
 a = Analysis(["server.py"], datas=data, hiddenimports=["ctypes"], excludes=["tkinter", "unittest", "pydoc"])
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name=NAME, console=False, icon="icon.png", upx=False)
